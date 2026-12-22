@@ -4,7 +4,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends git rsync ca-ce
  && rm -rf /var/lib/apt/lists/*
 ARG QUARTZ_VERSION=v5.5.0
 ARG FIRA_SANS_VERSION=5.3.1
+# Everything under /app is created as node: a later chown -R would store a second copy of it in the image.
 WORKDIR /app
+RUN chown node:node /app
+USER node
 RUN git clone --depth 1 --branch "${QUARTZ_VERSION}" https://github.com/jackyzha0/quartz.git . \
  && rm -rf .git docs content
 # The reading font, served by the lab itself (no Google Fonts)
@@ -12,11 +15,12 @@ RUN mkdir -p /tmp/font quartz/static/fonts && cd /tmp/font \
  && npm pack --silent "@fontsource/fira-sans@${FIRA_SANS_VERSION}" && tar xzf *.tgz \
  && for w in 400 500 600 700; do cp package/files/fira-sans-latin-$w-normal.woff2 \
       package/files/fira-sans-latin-ext-$w-normal.woff2 /app/quartz/static/fonts/ || exit 1; done
-COPY quartz.config.yaml ./quartz.config.yaml
-RUN npm ci --no-audit --no-fund && npx quartz plugin install
-COPY custom.scss ./quartz/styles/custom.scss
-COPY LabFrame.tsx ./quartz/components/frames/DefaultFrame.tsx
-RUN chown -R node:node /app
+COPY --chown=node:node quartz.config.yaml ./quartz.config.yaml
+RUN npm ci --no-audit --no-fund && npx quartz plugin install \
+ && npm cache clean --force
+COPY --chown=node:node custom.scss ./quartz/styles/custom.scss
+COPY --chown=node:node LabFrame.tsx ./quartz/components/frames/DefaultFrame.tsx
+USER root
 COPY build-loop.sh gen-pages.mjs /usr/local/bin/
 RUN mkdir -p /out && chown node:node /out
 USER node

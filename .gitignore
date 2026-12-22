@@ -5,5 +5,5 @@ backups/
 gate.env
 gate.env
 *.env
-vault/
-backups/
+/vault
+/backups
