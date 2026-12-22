@@ -125,11 +125,19 @@ def notes():
                 continue
 
 
+def place_of(rel, meta):
+    """(project, feature) of a note: from its path inside Projects/, else from its frontmatter."""
+    parts = rel[:-3].split("/")
+    if parts[0] != "Projects":
+        return meta.get("project", ""), meta.get("feature", "")
+    return parts[1], parts[2] if len(parts) > 2 else ""
+
+
 def project_names(items):
-    names = {key_of(rel[9:-3]): rel[9:-3] for rel, _ in items if rel.startswith("Projects/")}
+    names = {key_of(rel[9:-3]): rel[9:-3] for rel, _ in items if rel.startswith("Projects/") and rel.count("/") == 1}
     for rel, text in items:
-        name = meta_of(text).get("project", "")
-        if name and not rel.startswith("Projects/"):
+        name = place_of(rel, meta_of(text))[0]
+        if name:
             names.setdefault(key_of(name), name)
     return names
 
@@ -174,9 +182,11 @@ def advice(rel, text):
     if not re.match(r"\d{4}-\d{2}-\d{2}", m.get("created", "")):
         tips.append("frontmatter needs created: YYYY-MM-DD")
     if not m.get("project"):
-        tips.append("no project: line, so it shows under 'No project'")
-    elif key_of(m["project"]) not in {key_of(r[9:-3]) for r, _ in notes() if r.startswith("Projects/")}:
+        tips.append("no project: line, so it shows under 'Unsorted'")
+    elif key_of(m["project"]) not in {key_of(r[9:-3]) for r, _ in notes() if r.startswith("Projects/") and r.count("/") == 1}:
         tips.append(f"project '{m['project']}' has no Projects/{m['project']}.md with a description yet")
+    if m.get("feature") and not m.get("project"):
+        tips.append("feature: needs a project: line too")
     if m.get("status", "").lower() == "decided" and not m.get("decided"):
         tips.append("decided notes need decided: YYYY-MM-DD")
     return "\nTo fix: " + "; ".join(tips) + "." if tips else ""
@@ -188,7 +198,13 @@ def lab_guide(device):
 There is no shell on the server here. Where the guide below says:
 - `lab projects`, `lab notes`, `lab tasks`  -> use lab_overview
 - `lab new`  -> lab_write_note with path "Analyses/<Title>.md" and the whole note, frontmatter included
-- `lab project new`  -> lab_write_note with path "Projects/<Name>.md": "# <Name>", then one sentence about it
+- `lab project new`  -> lab_write_note with path "Projects/<Name>.md": "# <Name>", one sentence on what it is,
+  then "## Goal" and "## State" with a few short points. This note is the project's Intro page: offer to write it when it
+  is missing, and update State when a decision changes it
+- features (parts of a project that are planned and finished separately)  -> a feature is the note
+  "Projects/<Project>/<Feature>.md" with frontmatter `status: planned|building|done`, "# <Feature>", one sentence and
+  "## Goal". An analysis belongs to one with a `feature: "<Feature>"` line next to `project:`. Use features only when the
+  owner does, and keep their status up to date
 - edit a note  -> lab_read_note, then lab_edit_note
 - `lab commit`, `lab url`, `docker ...`  -> nothing; saving commits by itself and returns the link
 Files and code to analyse are on the owner's own computer: read them with your normal tools.
@@ -201,14 +217,15 @@ def lab_overview(device, project=""):
     names, want = project_names(items), key_of(project)
     if want and want not in names:
         raise ToolError(f"No project '{project}'. Projects: {', '.join(sorted(names.values())) or 'none yet'}")
-    out, todo = ["Projects: " + (", ".join(sorted(names.values())) or "none yet"), "", "Notes (path | status | project):"], []
+    out, todo = ["Projects: " + (", ".join(sorted(names.values())) or "none yet"), "", "Notes (path | status | project | feature):"], []
     for rel, text in items:
         m = meta_of(text)
-        own = key_of(rel[9:-3]) if rel.startswith("Projects/") else key_of(m.get("project", ""))
+        name, feature = place_of(rel, m)
+        own = key_of(name)
         if want and own != want:
             continue
-        if not rel.startswith("Projects/"):
-            out.append(f"- {rel} | {m.get('status') or '-'} | {names.get(own, '-')}")
+        if feature or not rel.startswith("Projects/"):
+            out.append(f"- {rel} | {m.get('status') or '-'} | {names.get(own, '-')} | {feature or '-'}")
         todo += [(due, t, rel) for due, t in tasks_of(text)]
     today = str((datetime.now(timezone.utc) + UTC_OFFSET).date())
     out += ["", f"Open tasks (today is {today}):"]
@@ -253,12 +270,13 @@ def text_arg(what):
     return {"type": "string", "description": what}
 
 
-PATH = text_arg('e.g. "Analyses/Proxmox or plain Debian.md" or "Projects/Home server.md"')
+PATH = text_arg('e.g. "Analyses/Proxmox or plain Debian.md", "Projects/Home server.md" or, for a feature, '
+                '"Projects/Home server/Backups.md"')
 SUMMARY = text_arg("What changed, in a few words, for the history")
 TOOLS = {
     "lab_guide": (lab_guide, "How to write a good analysis in this lab: steps, note layout, scoring, diagrams. "
                   "Call this first, once per session, before writing or changing an analysis.", {}, [], True),
-    "lab_overview": (lab_overview, "The lab's projects, notes with their status, and open or overdue tasks.",
+    "lab_overview": (lab_overview, "The lab's projects and features, notes with their status, and open or overdue tasks.",
                      {"project": text_arg("Only this project")}, [], True),
     "lab_read_note": (lab_read_note, "Read one note.", {"path": PATH}, ["path"], True),
     "lab_write_note": (lab_write_note, "Create a note (analysis or project), or replace a whole one. It is published on the "

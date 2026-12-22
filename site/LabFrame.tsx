@@ -1,64 +1,84 @@
-// The lab's page layout ("transit map"). site/Dockerfile copies this over Quartz's
-// quartz/components/frames/DefaultFrame.tsx, so every page uses it. Colours and sizes: custom.scss.
+// The lab's app frame. site/Dockerfile copies this over Quartz's quartz/components/frames/DefaultFrame.tsx, so every
+// page uses it: a bar with two tabs (Home, Projects), and inside a project a side menu that stays while you move
+// between its intro, plan, diagrams, features, analyses and notes. Colours and sizes: custom.scss.
 // Data comes from gen-pages.mjs through the JSON file named in LAB_DATA.
 import { readFileSync } from "node:fs"
 import type { ComponentChildren } from "preact"
 import { PageFrame, PageFrameProps } from "./types"
 
 type Task = { text: string; done: boolean; note: string; due: string; doneOn: string }
-type Project = { path: string; name: string; about: string; written: boolean }
+type Project = {
+  path: string
+  base: string
+  name: string
+  about: string
+  written: boolean
+  kind: "project" | "unsorted" | "lab"
+  line: number | "none"
+  diagrams: number
+}
+// a part of a project, with the same three views: intro, plan, diagrams
+type Feature = {
+  path: string
+  base: string
+  name: string
+  about: string
+  written: boolean
+  project: string
+  status: 0 | 1 | 2
+  diagrams: number
+}
 type Analysis = {
   path: string
   title: string
   project: string
+  feature: string
   created: string
   decided: string
   decision: string
+  editedDay: string
   stage: number
   grist: string
-  open: number
-  overdue: number
-  line: number
 }
 type LabData = {
   today: string
-  analyses: Analysis[]
   projects: Project[]
+  analyses: Analysis[]
   projectOf: Record<string, string>
+  featureOf: Record<string, string>
+  features: Feature[]
   titles: Record<string, string>
   open: Task[]
   done: Task[]
-  latest: Analysis | null
 }
+type Url = (path: string) => string
 
 const STAGES = ["Framing", "Options", "Decided", "Done"]
-const NAV = [
-  { href: "/", label: "Home", match: /^index$/ },
-  { href: "/projects/", label: "Projects", match: /^projects\// },
-  { href: "/analyses/", label: "Analyses", match: /^analyses\// },
-  { href: "/tasks", label: "Plans & tasks", match: /^tasks$/ },
-  { href: "/diagrams", label: "Diagrams", match: /^diagrams$/ },
-  { href: "/lab/", label: "Lab notes", match: /^lab\// },
-]
+const STATUS = ["Planned", "Building", "Done"]
 
 let cache: LabData | undefined
 const lab = (): LabData =>
   (cache ??= JSON.parse(readFileSync(process.env.LAB_DATA ?? "/tmp/work/lab.json", "utf8")))
+const projectAt = (path: string) => lab().projects.find((p) => p.path === path)
+const projectOfNote = (path: string) => projectAt(path) ?? projectAt(lab().projectOf[path] ?? "")
+const featureAt = (path: string) => lab().features.find((f) => f.path === path)
+const color = (p?: Project) => `--line: var(--line-${p?.line ?? "none"})`
 
 // ---------------------------------------------------------------- dates
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
 const dayNumber = (iso: string) => Date.parse(iso + "T00:00:00Z") / 864e5
+const daysFromToday = (iso: string) => dayNumber(iso) - dayNumber(lab().today)
 const longDate = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number)
   return `${d} ${MONTHS[m - 1]} ${y}`
 }
 // the year only matters when the date is far from today
-const shortDate = (iso: string) =>
-  Math.abs(dayNumber(iso) - dayNumber(lab().today)) > 180 ? longDate(iso) : longDate(iso).slice(0, -5)
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
-const lineColor = (a?: Analysis) => `--line: var(--line-${a ? a.line : "none"})`
-
-const projectName = (path: string) => lab().projects.find((p) => p.path === path)?.name ?? ""
+const shortDate = (iso: string) => (Math.abs(daysFromToday(iso)) > 180 ? longDate(iso) : longDate(iso).slice(0, -5))
+const ago = (iso: string) => {
+  const days = -daysFromToday(iso)
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? `${days} days ago` : shortDate(iso)
+}
+const plural = (n: number, word: string, many = word + "s") => `${n} ${n === 1 ? word : many}`
 
 // ---------------------------------------------------------------- hast helpers
 type Hast = {
@@ -147,6 +167,11 @@ function formatTask(li: Hast, today: string) {
   li.children!.splice(nested < 0 ? li.children!.length : nested, 0, { type: "text", value: " " }, when)
 }
 
+// a list item with its own checkbox, also inside the <p> that lists with blank lines get
+const isTask = (n: Hast) =>
+  n.tagName === "li" &&
+  (n.children ?? []).some((c) => isTag("input")(c) || (c.tagName === "p" && (c.children ?? []).some(isTag("input"))))
+
 const startsWithTitle = (root: Hast) => {
   const first = root.children?.find((n) => n.type === "element")
   return first !== undefined && headingLevel(first) === 1
@@ -157,9 +182,9 @@ function cards(tree: any, today: string): any {
   const root = structuredClone(tree) as Hast
   const nodes = root.children ?? []
   if (startsWithTitle(root)) nodes.splice(nodes.findIndex((n) => n.type === "element"), 1) // it is in the masthead
-  find(root, (n) => n.tagName === "li" && n.properties?.dataTask !== undefined).forEach((li) => {
+  find(root, isTask).forEach((li) => {
     formatTask(li, today)
-    find(li, (n) => n.tagName === "li" && n.properties?.dataTask !== undefined).forEach((s) => formatTask(s, today))
+    find(li, isTask).forEach((s) => formatTask(s, today))
   })
   const leader = find(root, isTag("table")).map(markLeader).find(Boolean)?.toLowerCase()
   root.children = groupByHeading(nodes, 2, (group, headed) => {
@@ -192,50 +217,48 @@ const Card = ({ title, id, more, children }: { title: string; id: string; more?:
   </section>
 )
 
-type MapProps = { items: Analysis[]; url: (p: string) => string; detail?: boolean; withProject?: boolean }
-const TransitMap = ({ items, url, detail, withProject }: MapProps) => (
-  <div class="lab-map">
-    <div class="lab-map-head" aria-hidden="true">
-      {STAGES.map((s) => (
-        <span>{s}</span>
-      ))}
-    </div>
-    <ul>
-      {items.map((a) => (
-        <li class={a.stage === 3 ? "lab-row lab-arrived" : "lab-row"} style={`${lineColor(a)}; --stage: ${a.stage}`}>
-          <div class="lab-row-name">
-            <a href={url(a.path)}>{a.title}</a>
-            <span class="lab-sr">, stage: {STAGES[a.stage]}</span>
-            {withProject && a.project && <small>{projectName(a.project)}</small>}
-            {detail && (
-              <small>
-                {[a.created && `Started ${shortDate(a.created)}`, a.open && plural(a.open, "open task")]
-                  .filter(Boolean)
-                  .join(" · ")}
-                {a.overdue > 0 && <b class="lab-late"> · {a.overdue} overdue</b>}
-              </small>
-            )}
-          </div>
-          <div class="lab-track" aria-hidden="true">
-            <i class="lab-ridden" />
-            <i class="lab-ahead" />
-            <i class="lab-stop" />
-          </div>
-        </li>
-      ))}
-    </ul>
-  </div>
+// four stops; the line is solid up to the current one
+const Track = ({ stage }: { stage: number }) => (
+  <span class="lab-track" style={`--stage: ${stage}`} aria-hidden="true">
+    <i class="lab-ridden" />
+    <i class="lab-stop" />
+  </span>
 )
 
-const TaskList = ({ items, url }: { items: Task[]; url: (p: string) => string }) => {
-  const { today, analyses, titles } = lab()
+type ListProps = { items: Analysis[]; url: Url; withProject?: boolean; withFeature?: boolean }
+const AnalysisList = ({ items, url, withProject, withFeature }: ListProps) => (
+  <ul class="lab-list">
+    {items.map((a) => {
+      const project = projectAt(a.project)
+      return (
+        <li style={color(project)}>
+          <a class="lab-item" href={url(a.path)}>
+            <span class="lab-item-name">
+              {a.title}
+              {withProject && <small>{[project?.name, featureAt(a.feature)?.name].filter(Boolean).join(" · ")}</small>}
+              {withFeature && a.feature && <small>{featureAt(a.feature)?.name}</small>}
+            </span>
+            <span class="lab-item-stage">
+              <Track stage={a.stage} />
+              {STAGES[a.stage]}
+            </span>
+            <time datetime={a.editedDay}>{ago(a.editedDay)}</time>
+          </a>
+        </li>
+      )
+    })}
+  </ul>
+)
+
+const TaskList = ({ items, url }: { items: Task[]; url: Url }) => {
+  const { today, titles } = lab()
   return (
     <ul class="lab-tasks">
       {items.map((t) => {
         const late = !t.done && t.due !== "" && t.due < today
         const date = t.done ? t.doneOn || t.due : t.due
         return (
-          <li class={late ? "lab-overdue" : undefined} style={lineColor(analyses.find((a) => a.path === t.note))}>
+          <li class={late ? "lab-overdue" : undefined} style={color(projectOfNote(t.note))}>
             <span class="lab-when">
               {date ? <time datetime={date}>{shortDate(date)}</time> : "No date"}
               {late && <small>Overdue</small>}
@@ -252,57 +275,36 @@ const TaskList = ({ items, url }: { items: Task[]; url: (p: string) => string })
   )
 }
 
-const Home = ({ url }: { url: (p: string) => string }) => {
-  const { analyses, open, latest } = lab()
-  const items = [...analyses.filter((a) => a.stage < 3), ...analyses.filter((a) => a.stage === 3).slice(0, 3)]
-  const dated = open.filter((t) => t.due)
-  return (
-    <>
-      <Card
-        title="In progress"
-        id="in-progress"
-        more={<p>Each analysis is a line. The big stop is where it is now.</p>}
-      >
-        {items.length ? (
-          <TransitMap items={items} url={url} withProject />
-        ) : (
-          <p class="lab-empty">No analyses yet. Ask Claude to start one.</p>
-        )}
-      </Card>
-      <div class="lab-split">
-        <Card title="Due" id="due" more={<a href="/tasks">All plans &amp; tasks ({open.length})</a>}>
-          {dated.length ? <TaskList items={dated.slice(0, 8)} url={url} /> : <p class="lab-empty">Nothing has a due date.</p>}
-        </Card>
-        {latest && (
-          <section class="lab-decision" aria-labelledby="latest">
-            <h2 id="latest">Latest decision</h2>
-            <p>
-              <b>{latest.title}.</b> {latest.decision}
-            </p>
-            <a href={url(latest.path)}>Read the note</a>
-          </section>
-        )}
-      </div>
-    </>
-  )
-}
+// how far a feature is: an empty, half or full circle
+const Status = ({ status, label }: { status: number; label?: boolean }) => (
+  <span class="lab-status">
+    <i class={`lab-status-${status}`} aria-hidden="true" />
+    <span class={label ? undefined : "lab-sr"}>{STATUS[status]}</span>
+  </span>
+)
 
-const Tasks = ({ url }: { url: (p: string) => string }) => {
-  const { today, open, done } = lab()
-  const inDays = (t: Task) => (t.due ? dayNumber(t.due) - dayNumber(today) : Infinity)
-  const groups: [string, Task[]][] = [
+type PlanProps = { open: Task[]; done: Task[]; url: Url; features?: Feature[] }
+const Plan = ({ open, done, url, features = [] }: PlanProps) => {
+  const inDays = (t: Task) => (t.due ? daysFromToday(t.due) : Infinity)
+  const featureOfTask = (t: Task) => featureAt(t.note)?.path ?? lab().featureOf[t.note] ?? ""
+  const byFeature: [string, Task[]][] = [
+    ...features.map((f): [string, Task[]] => [f.name, open.filter((t) => featureOfTask(t) === f.path)]),
+    ["General", open.filter((t) => !featureOfTask(t))],
+  ]
+  const byDate: [string, Task[]][] = [
     ["Overdue", open.filter((t) => inDays(t) < 0)],
     ["Next 7 days", open.filter((t) => inDays(t) >= 0 && inDays(t) <= 7)],
     ["Later", open.filter((t) => inDays(t) > 7 && t.due)],
     ["No date", open.filter((t) => !t.due)],
   ]
+  const groups = features.length ? byFeature : byDate
   return (
     <>
       {open.length === 0 && <p class="lab-card lab-empty">No open tasks.</p>}
       {groups
         .filter(([, items]) => items.length)
-        .map(([title, items]) => (
-          <Card title={title} id={title.toLowerCase().replace(/ /g, "-")}>
+        .map(([title, items], n) => (
+          <Card title={title} id={`tasks-${n}`}>
             <TaskList items={items} url={url} />
           </Card>
         ))}
@@ -311,128 +313,6 @@ const Tasks = ({ url }: { url: (p: string) => string }) => {
           <summary>Done ({done.length})</summary>
           <TaskList items={done} url={url} />
         </details>
-      )}
-    </>
-  )
-}
-
-// one card per project, then the analyses that have none
-const Analyses = ({ url }: { url: (p: string) => string }) => {
-  const { analyses, projects } = lab()
-  const groups = projects
-    .map((p) => ({ title: p.name, path: p.path, items: analyses.filter((a) => a.project === p.path) }))
-    .concat({ title: projects.length ? "No project" : "All analyses", path: "", items: analyses.filter((a) => !a.project) })
-    .filter((g) => g.items.length)
-  if (!groups.length) return <p class="lab-card lab-empty">No analyses yet. Ask Claude to start one.</p>
-  return (
-    <>
-      {groups.map((g, n) => (
-        <Card title={g.title} id={`group-${n}`} more={g.path && <a href={url(g.path)}>Open project</a>}>
-          <TransitMap items={g.items} url={url} detail />
-        </Card>
-      ))}
-    </>
-  )
-}
-
-const Projects = ({ url }: { url: (p: string) => string }) => {
-  const { analyses, projects, projectOf, open, today } = lab()
-  if (!projects.length)
-    return <p class="lab-card lab-empty">No projects yet. Ask Claude to create one, or to put an analysis in a project.</p>
-  return (
-    <ul class="lab-projects">
-      {projects.map((p) => {
-        const items = analyses.filter((a) => a.project === p.path)
-        const active = items.filter((a) => a.stage < 3).length
-        const tasks = open.filter((t) => t.note === p.path || projectOf[t.note] === p.path)
-        const late = tasks.filter((t) => t.due && t.due < today).length
-        return (
-          <li class="lab-card">
-            <h2>
-              <a href={url(p.path)}>{p.name}</a>
-            </h2>
-            {p.about && <p>{p.about}</p>}
-            <p class="lab-counts">
-              {items.length ? `${items.length === 1 ? "1 analysis" : `${items.length} analyses`}, ${active} in progress` : "No analyses yet"}
-              {tasks.length > 0 && ` · ${plural(tasks.length, "open task")}`}
-              {late > 0 && <b class="lab-late"> · {late} overdue</b>}
-            </p>
-            {items.length > 0 && (
-              <ul>
-                {items.slice(0, 5).map((a) => (
-                  <li style={lineColor(a)}>
-                    <span class="lab-dot" aria-hidden="true" />
-                    <a href={url(a.path)}>{a.title}</a>
-                    <small>{STAGES[a.stage]}</small>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-const ProjectPage = ({ project, url }: { project: Project; url: (p: string) => string }) => {
-  const { analyses, projectOf, open, titles } = lab()
-  const items = analyses.filter((a) => a.project === project.path)
-  const tasks = open.filter((t) => t.note === project.path || projectOf[t.note] === project.path)
-  const notes = Object.keys(projectOf).filter((p) => projectOf[p] === project.path && !p.startsWith("Analyses/"))
-  return (
-    <>
-      <Card title="Analyses" id="analyses">
-        {items.length ? (
-          <TransitMap items={items} url={url} detail />
-        ) : (
-          <p class="lab-empty">No analyses in this project yet.</p>
-        )}
-      </Card>
-      {tasks.length > 0 && (
-        <Card title="Tasks" id="tasks">
-          <TaskList items={tasks} url={url} />
-        </Card>
-      )}
-      {notes.length > 0 && (
-        <Card title="Notes" id="notes">
-          <ul class="lab-links">
-            {notes.map((p) => (
-              <li>
-                <a href={url(p)}>{titles[p]}</a>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-    </>
-  )
-}
-
-const LabNotes = ({ url }: { url: (p: string) => string }) => {
-  const paths = Object.keys(lab().titles).filter((p) => !/^(Analyses|Projects)\//.test(p) && p !== "Lab/index.md")
-  const list = (items: string[]) => (
-    <ul class="lab-links">
-      {items.map((p) => (
-        <li>
-          <a href={url(p)}>{lab().titles[p]}</a>
-        </li>
-      ))}
-    </ul>
-  )
-  const about = paths.filter((p) => p.startsWith("Lab/"))
-  const other = paths.filter((p) => !p.startsWith("Lab/"))
-  return (
-    <>
-      {about.length > 0 && (
-        <Card title="About the lab" id="about">
-          {list(about)}
-        </Card>
-      )}
-      {other.length > 0 && (
-        <Card title="Other notes" id="other">
-          {list(other)}
-        </Card>
       )}
     </>
   )
@@ -449,38 +329,303 @@ const StageLine = ({ stage }: { stage: number }) => (
   </ol>
 )
 
+// ---------------------------------------------------------------- the two tabs
+const Home = ({ url }: { url: Url }) => {
+  const { analyses, open } = lab()
+  const dated = open.filter((t) => t.due)
+  return (
+    <div class="lab-home">
+      <Card title="Most recent" id="recent">
+        {analyses.length ? (
+          <AnalysisList items={analyses.slice(0, 8)} url={url} withProject />
+        ) : (
+          <p class="lab-empty">Nothing yet. Tell Claude: “In my lab, create a project and analyse …”</p>
+        )}
+      </Card>
+      <Card title="Due" id="due" more={open.length > 0 && <a href="/tasks">All tasks ({open.length})</a>}>
+        {dated.length ? <TaskList items={dated.slice(0, 6)} url={url} /> : <p class="lab-empty">Nothing has a due date.</p>}
+      </Card>
+    </div>
+  )
+}
+
+const Projects = ({ url }: { url: Url }) => {
+  const { analyses, projects, projectOf, open, today } = lab()
+  if (!projects.some((p) => p.kind === "project") && !analyses.length)
+    return <p class="lab-card lab-empty">No projects yet. Tell Claude: “In my lab, create a project …”</p>
+  return (
+    <ul class="lab-tiles">
+      {projects.map((p) => {
+        const items = analyses.filter((a) => a.project === p.path)
+        const late = open.filter((t) => (t.note === p.path || projectOf[t.note] === p.path) && t.due && t.due < today).length
+        const notes = Object.values(projectOf).filter((path) => path === p.path).length
+        return (
+          <li style={color(p)}>
+            <a class={p.kind === "project" ? "lab-tile" : "lab-tile lab-tile-quiet"} href={url(p.path)}>
+              <strong>{p.name}</strong>
+              {p.about && <span>{p.about}</span>}
+              <small>
+                {items.length ? plural(items.length, "analysis", "analyses") : notes ? plural(notes, "note") : "Empty"}
+                {late > 0 && <b class="lab-late"> · {late} overdue</b>}
+              </small>
+            </a>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+// ---------------------------------------------------------------- inside a project
+const partsOf = (p: Project | Feature) => {
+  const { analyses, projectOf, featureOf, features, open, done, titles } = lab()
+  const isFeature = "project" in p
+  const owner = isFeature ? featureOf : projectOf
+  const mine = (path: string) => path === p.path || owner[path] === p.path
+  return {
+    features: isFeature ? [] : features.filter((f) => f.project === p.path),
+    analyses: analyses.filter((a) => (isFeature ? a.feature : a.project) === p.path),
+    open: open.filter((t) => mine(t.note)),
+    done: done.filter((t) => mine(t.note)),
+    notes: Object.keys(owner).filter((path) => owner[path] === p.path && !path.startsWith("Analyses/") && !featureAt(path)),
+    titles,
+  }
+}
+
+// the page's three views, for a project (in the side menu) and for a feature (above its content)
+const viewsOf = (p: Project | Feature): { to: string; label: string; count?: number }[] => [
+  { to: p.path, label: "Intro" },
+  { to: `${p.base}/plan.md`, label: "Plan", count: partsOf(p).open.length },
+  { to: `${p.base}/diagrams.md`, label: "Diagrams", count: p.diagrams },
+]
+
+type SideProps = { project: Project; feature?: Feature; path: string; url: Url }
+const Side = ({ project, feature, path, url }: SideProps) => {
+  const { analyses, features, notes, titles } = partsOf(project)
+  const general = analyses.filter((a) => !a.feature)
+  type ItemProps = { to: string; children: ComponentChildren; count?: number; current?: boolean; below?: any }
+  const Item = ({ to, children, count, current, below }: ItemProps) => (
+    <li>
+      <a href={url(to)} aria-current={current || to === path ? "page" : undefined}>
+        <span>{children}</span>
+        {count ? <small>{count}</small> : null}
+      </a>
+      {below}
+    </li>
+  )
+  return (
+    <nav class="lab-side" aria-label={project.name}>
+      <a class="lab-side-name" href={url(project.path)}>
+        {project.name}
+      </a>
+      <ul class="lab-side-main">
+        {viewsOf(project).map((v) => (
+          <Item to={v.to} count={v.count}>
+            {v.label}
+          </Item>
+        ))}
+      </ul>
+      {features.length > 0 && (
+        <>
+          <h2>Features</h2>
+          <ul>
+            {features.map((f) => {
+              const inside = analyses.filter((a) => a.feature === f.path)
+              const open = f.path === feature?.path
+              return (
+                <Item
+                  to={f.path}
+                  current={open && !inside.some((a) => a.path === path)}
+                  below={
+                    open &&
+                    inside.length > 0 && (
+                      <ul>
+                        {inside.map((a) => (
+                          <Item to={a.path}>{a.title}</Item>
+                        ))}
+                      </ul>
+                    )
+                  }
+                >
+                  <Status status={f.status} />
+                  {f.name}
+                </Item>
+              )
+            })}
+          </ul>
+        </>
+      )}
+      {general.length > 0 && (
+        <>
+          <h2>{features.length ? "General" : "Analyses"}</h2>
+          <ul>
+            {general.map((a) => (
+              <Item to={a.path}>{a.title}</Item>
+            ))}
+          </ul>
+        </>
+      )}
+      {notes.length > 0 && (
+        <>
+          <h2>Notes</h2>
+          <ul>
+            {notes.map((n) => (
+              <Item to={n}>{titles[n]}</Item>
+            ))}
+          </ul>
+        </>
+      )}
+    </nav>
+  )
+}
+
+const FeatureList = ({ features, url }: { features: Feature[]; url: Url }) => {
+  const done = features.filter((f) => f.status === 2).length
+  return (
+    <Card title="Features" id="features" more={<p>{`${done} of ${features.length} done`}</p>}>
+      <ul class="lab-features">
+        {features.map((f) => {
+          const { analyses, open } = partsOf(f)
+          const facts = [
+            analyses.length && plural(analyses.length, "analysis", "analyses"),
+            open.length && plural(open.length, "open task"),
+          ]
+          return (
+            <li>
+              <a href={url(f.path)}>
+                <Status status={f.status} label />
+                <span>
+                  <strong>{f.name}</strong>
+                  {f.about && <span>{f.about}</span>}
+                </span>
+                <small>{facts.filter(Boolean).join(" · ")}</small>
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
+  )
+}
+
+const Overview = ({ of: project, url, intro }: { of: Project | Feature; url: Url; intro: any }) => {
+  const { analyses, features, open, notes, titles } = partsOf(project)
+  const isFeature = "project" in project
+  const where = isFeature ? `${projectAt(project.project)?.name}, feature ${project.name}` : project.name
+  const decided = analyses.filter((a) => a.stage >= 2 && a.decision)
+  return (
+    <>
+      {intro}
+      {!project.written && project.about && <p class="lab-lead-text">{project.about}</p>}
+      {!project.written && !project.about && (
+        <p class="lab-card lab-empty">
+          No intro yet. Tell Claude: “In my lab, write an intro for {where}: what it is, its goal and its state.”
+        </p>
+      )}
+      {features.length > 0 && <FeatureList features={features} url={url} />}
+      {(analyses.length > 0 || isFeature || project.kind === "project") && (
+        <Card title="Analyses" id="analyses">
+          {analyses.length ? (
+            <AnalysisList items={analyses} url={url} withFeature={!isFeature} />
+          ) : (
+            <p class="lab-empty">
+              None yet. Tell Claude: “In my lab, under {where}, analyse …”
+            </p>
+          )}
+        </Card>
+      )}
+      {open.length > 0 && (
+        <Card title="Next up" id="next" more={<a href={url(`${project.base}/plan.md`)}>Full plan ({open.length})</a>}>
+          <TaskList items={open.slice(0, 5)} url={url} />
+        </Card>
+      )}
+      {decided.length > 0 && (
+        <Card title="Decisions" id="decisions">
+          <ul class="lab-decisions">
+            {decided.map((a) => (
+              <li>
+                <a href={url(a.path)}>{a.title}</a>
+                {a.decided && <time datetime={a.decided}>{shortDate(a.decided)}</time>}
+                <p>{a.decision}</p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {notes.length > 0 && (
+        <Card title="Notes" id="notes">
+          <ul class="lab-links">
+            {notes.map((n) => (
+              <li>
+                <a href={url(n)}>{titles[n]}</a>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
+  )
+}
+
 // ---------------------------------------------------------------- the page
+const Tabs = ({ slug }: { slug: string }) => {
+  const home = slug === "index" || slug === "tasks"
+  return (
+    <nav class="lab-tabs" aria-label="Main">
+      <a href="/" aria-current={home ? "page" : undefined}>
+        Home
+      </a>
+      <a href="/projects/" aria-current={home || slug === "404" ? undefined : "page"}>
+        Projects
+      </a>
+    </nav>
+  )
+}
+
 export const DefaultFrame: PageFrame = {
   name: "default",
   render({ componentData, header, beforeBody, pageBody: Content, afterBody, left, right }: PageFrameProps) {
     const { fileData, allFiles, cfg } = componentData
     const data = lab()
     const slug = (fileData.slug ?? "") as string
-    const slugs = new Map(allFiles.map((f) => [f.relativePath as string, f.slug as string]))
-    const url = (path: string) => "/" + (slugs.get(path) ?? "").replace(/(^|\/)index$/, "$1")
     const path = (fileData.relativePath ?? "") as string
-    const analysis = data.analyses.find((a) => a.path === path)
-    const project = data.projects.find((p) => p.path === path)
-    const title = project?.name ?? data.titles[path] ?? fileData.frontmatter?.title ?? "Analysis Lab"
+    const slugs = new Map(allFiles.map((f) => [f.relativePath as string, f.slug as string]))
+    const url: Url = (to) => "/" + (slugs.get(to) ?? "").replace(/(^|\/)index$/, "$1")
     const host = (cfg.baseUrl ?? "").split("/")[0]
 
-    const generated: Record<string, any> = {
-      index: <Home url={url} />,
-      tasks: <Tasks url={url} />,
-      "analyses/index": <Analyses url={url} />,
-      "projects/index": <Projects url={url} />,
-      "lab/index": <LabNotes url={url} />,
-    }
-    const own = project ? (
-      <>
-        {project.written && <Content {...componentData} tree={cards(componentData.tree, data.today)} />}
-        <ProjectPage project={project} url={url} />
-      </>
-    ) : (
-      generated[slug]
+    // a project or feature whose plan or diagrams page this is
+    const view = [...data.projects, ...data.features].find(
+      (p) => path === `${p.base}/plan.md` || path === `${p.base}/diagrams.md`,
     )
-    const isNote = !own && slug !== "404" && !slug.startsWith("tags/")
-    const body = isNote ? { ...componentData, tree: cards(componentData.tree, data.today) } : componentData
+    const feature =
+      view && "project" in view ? view : view ? undefined : (featureAt(path) ?? featureAt(data.featureOf[path] ?? ""))
+    const project = feature ? projectAt(feature.project) : ((view as Project | undefined) ?? projectOfNote(path))
+    const scope = view ?? (feature?.path === path ? feature : project?.path === path ? project : undefined)
+    const analysis = data.analyses.find((a) => a.path === path)
+    const isPlan = view !== undefined && path === `${view.base}/plan.md` && !data.titles[path]
+    const isDiagrams = view !== undefined && !isPlan && !data.titles[path]
+    const isOverview = scope !== undefined && scope.path === path
+    const isNote = project !== undefined && !isOverview && !isPlan
+    const featurePage = feature !== undefined && scope === feature
+    const title = featurePage || isOverview
+      ? scope!.name
+      : isPlan
+        ? "Plan"
+        : isDiagrams
+          ? "Diagrams"
+          : (data.titles[path] ?? fileData.frontmatter?.title ?? "Analysis Lab")
+    const body = (
+      <Content {...componentData} tree={slug === "404" ? componentData.tree : cards(componentData.tree, data.today)} />
+    )
+
+    let content: any = body
+    if (slug === "index") content = <Home url={url} />
+    else if (slug === "tasks") content = <Plan open={data.open} done={data.done} url={url} />
+    else if (slug === "projects/index" || slug === "analyses/index") content = <Projects url={url} />
+    else if (isOverview) content = <Overview of={scope!} url={url} intro={scope!.written && body} />
+    else if (isPlan) content = <Plan {...partsOf(scope!)} url={url} />
+    else if (isDiagrams && !scope!.diagrams)
+      content = <p class="lab-card lab-empty">No diagrams yet. They appear here as soon as a note has one.</p>
 
     return (
       <>
@@ -492,36 +637,46 @@ export const DefaultFrame: PageFrame = {
             <span aria-hidden="true" />
             Analysis Lab
           </a>
-          <nav aria-label="Main">
-            {NAV.map((n) => (
-              <a href={n.href} aria-current={n.match.test(slug) ? "page" : undefined}>
-                {n.label}
-              </a>
-            ))}
-          </nav>
+          <Tabs slug={slug} />
           <div class="lab-tools">
             {header.map((C) => (
               <C {...componentData} />
             ))}
+            <details class="lab-menu">
+              <summary aria-label="Menu">
+                <span aria-hidden="true" />
+              </summary>
+              <div>
+                <a href={`http://${host}:8384/`}>Sync status</a>
+                <a href={`http://${host}:9999/`}>Logs</a>
+                <a href="/auth/logout" data-router-ignore data-no-prefetch>
+                  Sign out
+                </a>
+              </div>
+            </details>
           </div>
         </header>
 
-        {slug === "index" ? (
-          <h1 class="lab-sr">Analysis Lab</h1>
-        ) : (
-          <div class="lab-masthead" style={lineColor(analysis)}>
-            <div class="popover-hint">
-              {analysis && (
+        <div class={project ? "lab-app lab-in-project" : "lab-app"} style={color(project)}>
+          {project && <Side project={project} feature={feature} path={path} url={url} />}
+          <main class="center" id="lab-main">
+            <div class="lab-head popover-hint">
+              {featurePage && project && (
                 <p class="lab-crumb">
-                  <a href="/analyses/">Analyses</a>
-                  {analysis.project && (
+                  <a href={url(project.path)}>{project.name}</a>
+                  {" · feature"}
+                </p>
+              )}
+              {analysis && project && (
+                <p class="lab-crumb">
+                  <a href={url(project.path)}>{project.name}</a>
+                  {feature && (
                     <>
                       {" · "}
-                      <a href={url(analysis.project)}>{projectName(analysis.project)}</a>
+                      <a href={url(feature.path)}>{feature.name}</a>
                     </>
                   )}
-                  {analysis.created && ` · started ${longDate(analysis.created)}`}
-                  {analysis.open > 0 && ` · ${plural(analysis.open, "open task")}`}
+                  {analysis.created && ` · started ${shortDate(analysis.created)}`}
                   {analysis.grist && (
                     <>
                       {" · "}
@@ -530,21 +685,26 @@ export const DefaultFrame: PageFrame = {
                   )}
                 </p>
               )}
-              {project && (
-                <p class="lab-crumb">
-                  <a href="/projects/">Projects</a>
-                </p>
+              <h1 class={slug === "index" ? "lab-sr" : isOverview && !feature ? "lab-title-again" : undefined}>
+                {slug === "index" ? "Home" : title}
+              </h1>
+              {featurePage && (
+                <nav class="lab-views" aria-label={feature.name}>
+                  <Status status={feature.status} label />
+                  {viewsOf(feature).map((v) => (
+                    <a href={url(v.to)} aria-current={v.to === path ? "page" : undefined}>
+                      {v.label}
+                      {v.count ? <small>{v.count}</small> : null}
+                    </a>
+                  ))}
+                </nav>
               )}
-              <h1 class={analysis ? "lab-title lab-lined" : "lab-title"}>{title}</h1>
               {analysis && <StageLine stage={analysis.stage} />}
-              {beforeBody.map((C) => (
-                <C {...componentData} />
-              ))}
+              {(isNote || isOverview) && beforeBody.map((C) => <C {...componentData} />)}
             </div>
-          </div>
-        )}
-
-        <div class={isNote ? "lab-page lab-with-aside" : "lab-page"}>
+            {content}
+            {isNote && afterBody.map((C) => <C {...componentData} />)}
+          </main>
           {isNote && (
             <aside class={startsWithTitle(componentData.tree as Hast) ? "lab-aside lab-titled" : "lab-aside"}>
               {[...left, ...right].map((C) => (
@@ -552,20 +712,7 @@ export const DefaultFrame: PageFrame = {
               ))}
             </aside>
           )}
-          <main class="center" id="lab-main">
-            {own ?? <Content {...body} />}
-            {isNote && afterBody.map((C) => <C {...componentData} />)}
-          </main>
         </div>
-
-        <footer class="lab-foot">
-          <a href={`http://${host}:8384/`}>Sync status</a>
-          <a href={`http://${host}:9999/`}>Logs</a>
-          <a href="/auth/logout" data-router-ignore data-no-prefetch>
-            Sign out
-          </a>
-          <span>Built with Quartz</span>
-        </footer>
       </>
     )
   },

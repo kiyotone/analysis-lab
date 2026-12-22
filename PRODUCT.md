@@ -33,8 +33,9 @@ that lifecycle; it is not a generic wiki or notes app.
   Requirements, Constraints, Open questions, Current state, Options, Scoring, Decision, Tasks.
 - Tasks: Obsidian Tasks lines `- [ ] text 📅 YYYY-MM-DD`; done as `- [x] … ✅ YYYY-MM-DD`.
 - Decision scores live inside the notes as tables. Grist is to be retired (owner decision, 2026-12-21).
-- Home page priorities (owner decision): 1. work in progress by stage, 2. what's due, overdue first.
-- Look (owner decision, 2026-12-22): "transit map". Each analysis is a coloured line with a big stop at its stage.
+- Home (owner decision): 1. most recent work with its stage, 2. what's due, overdue first.
+- Look (owner decision, 2026-12-22): an application, not a website. Two tabs only, Home and Projects; everything else is
+  inside a project (intro, plan, diagrams, features, analyses, notes). Three levels at most: project, feature, analysis. Colour means project; the small line shows an analysis's stage.
 - Generator today: Quartz 5.5 static site; nginx; Caddy login gate. Server: 4 cores / 3.8 GB, keep it light.
 - Claude on the owner's other computers writes through the lab connector with a per-device key (owner decision, 2026-12-22).
 - No browser automation on the server; visual checks rely on the owner looking.

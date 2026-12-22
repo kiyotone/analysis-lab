@@ -42,7 +42,7 @@ flowchart LR
 | **Vault** (`vault/`) | Plain Markdown, one note per analysis, Mermaid diagrams, `- [ ]` tasks. A git repo, so every change Claude makes is a commit you can diff or undo. |
 | **Obsidian** (your devices) | Reads and edits the vault. Free for personal use. |
 | **Syncthing** | Two-way sync of the vault between the server and your devices, peer to peer over NetBird. |
-| **Website** (http://100.90.187.54) | Read-only view of the vault from any browser. Home shows every analysis as a transit line with a stop at its current stage, what is due, and the latest decision; Projects, Analyses, Plans & tasks, Diagrams and Lab notes have their own pages. Search, dark mode, phone layout. Built by Quartz 5.5 (`site/`), served by nginx. |
+| **Website** (http://100.90.187.54) | Read-only view of the vault from any browser. It works like an app with two tabs: Home (most recent work, what is due) and Projects. Inside a project, a side menu leads to its Intro, Plan, Diagrams, Features, Analyses and Notes. Search, dark mode, phone layout. Built by Quartz 5.5 (`site/`), served by nginx. |
 | **Login** (lab-gate + Caddy, `gate/`) | One sign-in page for everything. The session cookie (signed with a secret key, valid 30 days) covers every port; Caddy then signs you in to each app with that app's own key or header, so you never see app logins. |
 | **Grist** | Spreadsheet plus database for anything numeric. |
 | **Connector** (`connector/`) | Lets Claude on your other computers read and write notes with a lab key. See section 8. |
@@ -102,6 +102,7 @@ ports bind to the NetBird IP. If that IP ever changes, update `BIND_IP` in `.env
 | Sync status / pair a device | `./bin/lab sync`, `./bin/lab sync accept` |
 | Open tasks | `./bin/lab tasks` |
 | Projects | `./bin/lab projects` (list), `./bin/lab project new "<name>" "<about>"`, `./bin/lab project set "<project>" "<note path>"` |
+| Features of a project | `./bin/lab feature new "<project>" "<feature>" "<about>"`, `… feature set …`, `… feature status "<project>" "<feature>" building` |
 | History of notes | `git -C vault log --oneline`, `git -C vault diff HEAD~1` |
 | Logs | Dozzle at :9999, or `docker compose logs -f grist` |
 | Website build log | `docker compose logs --tail 5 site-builder` |

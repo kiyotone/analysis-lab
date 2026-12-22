@@ -1,8 +1,11 @@
 // Runs before every Quartz build. Reads the notes in <content dir> and writes
-//   <data file>   JSON the page frame (LabFrame.tsx) draws from: analyses, stages, projects, tasks, latest decision
-//   index.md, Tasks.md, Analyses/index.md, Projects/index.md, Lab/index.md   empty pages the frame fills in
-//   Projects/<name>.md   a page for every project that is named in a note but has no note of its own
-//   Diagrams.md   every Mermaid diagram and SVG in the vault, grouped by note
+//   <data file>   JSON the app frame (LabFrame.tsx) draws from: projects, analyses, tasks
+//   index.md, Tasks.md, Projects/index.md         empty pages the frame fills in: Home, all tasks, Projects
+//   Projects/<project>.md                         for projects that have no note of their own
+//   Projects/<project>/<feature>.md               for features that have no note of their own
+//   …/plan.md and …/diagrams.md                   the tasks and diagrams of each project and feature
+// Every note ends up in a project: "project:" in its frontmatter, else "Unsorted" (analyses) or "About this lab".
+// A feature is a part of a project: a note directly in Projects/<project>/, or a name used in a "feature:" line.
 // Usage: node gen-pages.mjs <content dir> <data file>     LAB_TODAY=YYYY-MM-DD sets "today"
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
@@ -11,7 +14,8 @@ const [root, dataFile] = process.argv.slice(2);
 const today = process.env.LAB_TODAY || new Date().toISOString().slice(0, 10);
 const STAGES = ["framing", "options", "decided", "done"];
 const LINES = 8; // line colours --line-0 … --line-7 in custom.scss
-const GENERATED = new Set(["index.md", "Tasks.md", "Diagrams.md", "Analyses/index.md", "Projects/index.md"]);
+const GENERATED = new Set(["index.md", "Tasks.md", "Projects/index.md"]);
+const UTC_OFFSET_MIN = Number(process.env.LAB_UTC_OFFSET_MIN || 345); // Nepal
 
 const files = [];
 (function walk(dir) {
@@ -99,93 +103,137 @@ function readNote(file) {
     return shorten(plain(para.replace(/^\s*(>\s*(\[![^\]]*\][-+]?)?|[-*+]\s+|\d+[.)]\s+)/gm, "")), max);
   };
   return {
-    path, title: title || meta.title || basename(path, ".md"), meta, tasks, diagrams,
+    path, edited: statSync(file).mtimeMs, title: title || meta.title || basename(path, ".md"), meta, tasks, diagrams,
     decision: firstPara(decision, 320), intro: firstPara(intro, 200), empty: !seenText && !heading,
   };
 }
 
 const notes = files.map(readNote);
-const byAge = (a, b) => a.created.localeCompare(b.created) || a.path.localeCompare(b.path);
 
-// Projects: notes in Projects/, plus every name used in a "project:" line. Names match whatever their case or
-// punctuation; "[[Name]]" and "[[Projects/Name|Name]]" work too.
+// Projects: the notes directly in Projects/, plus every name used in a "project:" line. Names match whatever their
+// case or punctuation; "[[Name]]" and "[[Projects/Name|Name]]" work too.
 const projectKey = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+const isProject = (path) => /^Projects\/[^/]+$/.test(path);
 const projects = new Map();
-for (const n of notes.filter((n) => n.path.startsWith("Projects/"))) {
-  const name = n.title;
-  const project = { path: n.path, name, about: n.intro, written: !n.empty };
-  for (const key of [projectKey(basename(n.path, ".md")), projectKey(name)]) if (!projects.has(key)) projects.set(key, project);
-}
 const stubs = [];
-const projectOf = {};
-for (const n of notes) {
-  const name = (n.meta.project || "").replace(/^\[\[(.*)\]\]$/, "$1").split("|").pop().split("/").pop().trim();
+for (const n of notes.filter((n) => isProject(n.path))) {
+  const project = { path: n.path, name: n.title, about: n.intro, written: !n.empty, kind: "project", created: day(n.meta.created) };
+  for (const key of [projectKey(basename(n.path, ".md")), projectKey(n.title)]) if (!projects.has(key)) projects.set(key, project);
+}
+function projectFor(name, about = "", kind = "project") {
   const key = projectKey(name);
-  if (!key || n.path.startsWith("Projects/")) continue;
   if (!projects.has(key)) {
-    const project = { path: `Projects/${key === "index" ? "index-project" : key}.md`, name, about: "", written: false };
+    const project = { path: `Projects/${key === "index" ? "index-project" : key}.md`, name, about, written: false, kind, created: "" };
     projects.set(key, project);
     stubs.push(project);
   }
-  projectOf[n.path] = projects.get(key).path;
+  return projects.get(key);
 }
+const projectOf = {};
+for (const n of notes) {
+  if (isProject(n.path)) continue;
+  const name = (n.meta.project || "").replace(/^\[\[(.*)\]\]$/, "$1").split("|").pop().split("/").pop().trim();
+  const folder = n.path.match(/^Projects\/([^/]+)\//)?.[1] ?? "";
+  const project =
+    projectKey(name) ? projectFor(name)
+    : folder ? projectFor(folder)
+    : n.path.startsWith("Analyses/") ? projectFor("Unsorted", "Analyses that are not in a project yet.", "unsorted")
+    : projectFor("About this lab", "How the lab works, and loose notes.", "lab");
+  projectOf[n.path] = project.path;
+}
+// Features, per project
+const FEATURE_STATUS = ["planned", "building", "done"];
+const RESERVED = new Set(["plan", "diagrams", "index"]); // names of the generated pages
+const features = new Map(); // "<project path>|<feature key>" -> feature
+const featureOf = {};
+const addFeature = (projectPath, key, feature) => {
+  const f = { status: 0, about: "", written: false, project: projectPath, ...feature };
+  features.set(`${projectPath}|${key}`, f);
+  return f;
+};
+const isFeature = (path) => /^Projects\/[^/]+\/[^/]+$/.test(path) && !RESERVED.has(projectKey(basename(path, ".md")));
+for (const n of notes.filter((n) => isFeature(n.path))) {
+  const status = (n.meta.status || "").toLowerCase();
+  addFeature(projectOf[n.path], projectKey(basename(n.path, ".md")), {
+    path: n.path, name: n.title, about: n.intro, written: !n.empty,
+    status: Math.max(0, FEATURE_STATUS.indexOf(status === "in progress" ? "building" : status)),
+  });
+}
+for (const n of notes) {
+  if (isFeature(n.path) || !n.meta.project && !n.path.startsWith("Projects/")) continue; // no project, no feature
+  const name = (n.meta.feature || "").replace(/^\[\[(.*)\]\]$/, "$1").split("|").pop().split("/").pop().trim();
+  const key = projectKey(name);
+  if (!key || key === "general") continue;
+  let feature = features.get(`${projectOf[n.path]}|${key}`);
+  if (!feature) {
+    const file = RESERVED.has(key) ? `${key}-feature` : key;
+    feature = addFeature(projectOf[n.path], key, { path: projectOf[n.path].replace(/\.md$/, `/${file}.md`), name });
+    stubs.push(feature);
+  }
+  featureOf[n.path] = feature.path;
+}
+
+// Colours go by age, so a new project never recolours the others
+const byAge = (a, b) => (a.created || "9999").localeCompare(b.created || "9999") || a.name.localeCompare(b.name);
+const list = [...new Set(projects.values())].sort(byAge);
+let line = 0;
+for (const p of list) p.line = p.kind === "project" ? line++ % LINES : "none";
 
 const analyses = notes
   .filter((n) => n.path.startsWith("Analyses/"))
   .map((n) => ({
-    path: n.path, title: n.title, project: projectOf[n.path] ?? "", created: day(n.meta.created), decided: day(n.meta.decided), decision: n.decision,
+    path: n.path, title: n.title, project: projectOf[n.path], feature: featureOf[n.path] ?? "", created: day(n.meta.created), decided: day(n.meta.decided),
+    decision: n.decision, edited: n.edited, editedDay: new Date(n.edited + UTC_OFFSET_MIN * 6e4).toISOString().slice(0, 10),
     stage: Math.max(0, STAGES.indexOf((n.meta.status || "").toLowerCase())),
     grist: /^https?:\/\//.test(n.meta.grist || "") ? n.meta.grist : "",
-    open: n.tasks.filter((t) => !t.done).length,
-    overdue: n.tasks.filter((t) => !t.done && t.due && t.due < today).length,
   }))
-  .sort(byAge)
-  .map((a, n) => ({ ...a, line: n % LINES })); // oldest first, so a new analysis never recolours the others
+  .sort((a, b) => b.edited - a.edited || a.path.localeCompare(b.path)); // most recent first
 
 const all = notes.flatMap((n) => n.tasks);
+const kinds = ["project", "unsorted", "lab"];
+const baseOf = (p) => p.path.replace(/\.md$/, "");
+const inProject = (p) => notes.filter((n) => n.path === p.path || projectOf[n.path] === p.path);
+const inFeature = (f) => notes.filter((n) => n.path === f.path || featureOf[n.path] === f.path);
 const data = {
   today,
-  analyses: analyses.reverse(),
-  projects: [...new Set(projects.values())].sort((a, b) => a.name.localeCompare(b.name)),
+  projects: list
+    .map((p) => ({ ...p, base: baseOf(p), diagrams: inProject(p).reduce((sum, n) => sum + n.diagrams.length, 0) }))
+    .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || a.name.localeCompare(b.name)),
+  features: [...features.values()]
+    .map((f) => ({ ...f, base: baseOf(f), diagrams: inFeature(f).reduce((sum, n) => sum + n.diagrams.length, 0) }))
+    .sort((a, b) => a.name.localeCompare(b.name)),
+  analyses,
   projectOf,
+  featureOf,
   titles: Object.fromEntries(notes.map((n) => [n.path, n.path === "Home.md" ? "Home note (Obsidian)" : n.title])),
   open: all.filter((t) => !t.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999")),
   done: all.filter((t) => t.done).sort((a, b) => (b.doneOn || b.due).localeCompare(a.doneOn || a.due)),
-  latest:
-    analyses
-      .filter((a) => a.stage >= 2 && a.decision)
-      .sort((a, b) => (b.decided || b.created).localeCompare(a.decided || a.created))[0] ?? null,
 };
 writeFileSync(dataFile, JSON.stringify(data));
 
 const page = (path, title, body = "") => {
+  if (existsSync(join(root, path)) && !GENERATED.has(path)) return; // a real note keeps its place
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), `---\ntitle: ${JSON.stringify(title)}\n---\n${body}`);
 };
-page("index.md", "Analysis Lab");
-page("Tasks.md", "Plans & tasks");
-page("Analyses/index.md", "Analyses");
+page("index.md", "Home");
+page("Tasks.md", "All tasks");
 page("Projects/index.md", "Projects");
 for (const p of stubs) page(p.path, p.name);
-if (!existsSync(join(root, "Lab/index.md"))) page("Lab/index.md", "Lab notes");
 
-const rank = new Map(data.analyses.map((a, n) => [a.path, n]));
-const drawn = notes
-  .filter((n) => n.diagrams.length)
-  .sort((a, b) => (rank.get(a.path) ?? 1e6) - (rank.get(b.path) ?? 1e6) || a.path.localeCompare(b.path));
 const fenceFor = (code) => "`".repeat(Math.max(3, ...[...code.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-page(
-  "Diagrams.md",
-  "Diagrams",
-  drawn
-    .map((n) => {
-      const link = `[[${n.path.replace(/\.md$/, "")}|Open the note]]`;
-      const items = n.diagrams.map((d) => {
-        const f = d.code === undefined ? "" : fenceFor(d.code);
-        const body = d.svg ? `![[${d.svg}]]` : `${f}mermaid\n${d.code}\n${f}`;
-        return `${d.heading ? `### ${d.heading}\n\n` : ""}${body}`;
-      });
-      return `## ${n.title}\n\n${link}\n\n${items.join("\n\n")}`;
-    })
-    .join("\n\n") || "No diagrams yet. They appear here as soon as a note has a Mermaid block.",
-);
+const diagramsOf = (n) => {
+  const items = n.diagrams.map((d) => {
+    const f = d.code === undefined ? "" : fenceFor(d.code);
+    const body = d.svg ? `![[${d.svg}]]` : `${f}mermaid\n${d.code}\n${f}`;
+    return `${d.heading ? `### ${d.heading}\n\n` : ""}${body}`;
+  });
+  return `## ${n.title}\n\n[[${n.path.replace(/\.md$/, "")}|Open the note]]\n\n${items.join("\n\n")}`;
+};
+const recent = new Map(analyses.map((a, n) => [a.path, n]));
+const rank = (n) => recent.get(n.path) ?? 1e6;
+for (const p of [...list, ...features.values()]) {
+  const drawn = (p.project ? inFeature(p) : inProject(p)).filter((n) => n.diagrams.length).sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
+  page(`${baseOf(p)}/plan.md`, `${p.name}: plan`);
+  page(`${baseOf(p)}/diagrams.md`, `${p.name}: diagrams`, drawn.map(diagramsOf).join("\n\n"));
+}

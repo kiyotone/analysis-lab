@@ -126,29 +126,36 @@ notes_cmd() { # list notes (path relative to vault), optional case-insensitive f
 
 check_name() { [[ -n "$1" && "$1" != */* && "$1" != *'"'* && "$1" != *\\* && "$1" != .* ]] || die "bad name: '$1' (no / \\ \" or leading dot)"; }
 
-new_cmd() { # new analysis note from the template, optionally in a project
-  local project=""
-  if [[ "${1:-}" == -p ]]; then project="${2:-}"; check_name "$project"; shift 2; fi
-  [[ $# -ge 1 ]] || die "usage: lab new [-p <project>] <title>"
+new_cmd() { # new analysis note from the template, optionally in a project and one of its features
+  local project="" feature=""
+  while [[ "${1:-}" == -p || "${1:-}" == -f ]]; do
+    check_name "${2:-}"
+    if [[ "$1" == -p ]]; then project="$2"; else feature="$2"; fi
+    shift 2
+  done
+  [[ $# -ge 1 ]] || die 'usage: lab new [-p <project> [-f <feature>]] <title>'
+  [[ -z "$feature" || -n "$project" ]] || die "a feature needs its project: lab new -p <project> -f <feature> <title>"
   [[ "$1" != */* ]] || die "title must not contain /"
   local f="$VAULT/Analyses/$1.md"
   [[ -e "$f" ]] && die "exists: Analyses/$1.md"
   sed -e "s/{{title}}/$(printf '%s' "$1" | sed 's/[&/\]/\\&/g')/" -e "s/{{date}}/$(date +%F)/" "$VAULT/Templates/Analysis.md" > "$f"
-  [[ -z "$project" ]] || set_project "$f" "$project"
+  [[ -z "$feature" ]] || set_meta "$f" feature "\"$feature\""
+  [[ -z "$project" ]] || set_meta "$f" project "\"$project\""
   echo "Analyses/$1.md"
 }
 
-set_project() { # <file> <project>: write the project: line into the note's frontmatter
+set_meta() { # <file> <key> <yaml value>: write one line of the note's frontmatter
   local tmp; tmp="$(mktemp)"
-  P="$2" awk '
-    BEGIN { line = "project: \"" ENVIRON["P"] "\"" }
+  K="$2" V="$3" awk '
+    BEGIN { k = ENVIRON["K"] ":"; line = k " " ENVIRON["V"] }
     NR == 1 && !/^---[ \r]*$/ { print "---"; print line; print "---"; print; body = 1; next }
     NR == 1 { print; print line; next }
     !body && /^---[ \r]*$/ { body = 1 }
-    !body && /^project:/ { next }
+    !body && index($0, k) == 1 { next }
     { print }' "$1" > "$tmp" && cat "$tmp" > "$1"
   rm -f "$tmp"
 }
+note_arg() { local n="${1#vault/}"; [[ -f "$VAULT/$n" ]] || die "no note '$n' (see: lab notes)"; echo "$n"; }
 
 project_cmd() { # create a project, or put an existing note in one
   local usage='usage: lab project new <name> [about]  |  lab project set <project> <note path>'
@@ -164,10 +171,38 @@ project_cmd() { # create a project, or put an existing note in one
     set)
       [[ $# -eq 3 ]] || die "$usage"
       check_name "$2"
-      local n="${3#vault/}"
-      [[ -f "$VAULT/$n" ]] || die "no note '$n' (see: lab notes)"
-      set_project "$VAULT/$n" "$2"
+      local n; n="$(note_arg "$3")"
+      set_meta "$VAULT/$n" project "\"$2\""
       echo "$n -> $2" ;;
+    *) die "$usage" ;;
+  esac
+}
+
+feature_cmd() { # features: parts of a project, each a note Projects/<project>/<feature>.md with a status
+  local usage='usage: lab feature new <project> <feature> [about] | set <project> <feature> <note path> | status <project> <feature> planned|building|done'
+  [[ $# -ge 3 ]] || die "$usage"
+  local sub="$1" project="$2" feature="$3"
+  check_name "$project"; check_name "$feature"
+  local rel="Projects/$project/$feature.md"
+  case "$sub" in
+    new)
+      [[ -f "$VAULT/Projects/$project.md" ]] || die "no project '$project' (see: lab projects, or: lab project new)"
+      case "${feature,,}" in plan|diagrams|index|general) die "'$feature' is a page name of the lab, pick another" ;; esac
+      [[ -e "$VAULT/$rel" ]] && die "exists: $rel"
+      mkdir -p "$VAULT/Projects/$project"
+      printf -- '---\nstatus: planned\ncreated: %s\n---\n# %s\n\n%s\n' "$(date +%F)" "$feature" "${4:-}" > "$VAULT/$rel"
+      echo "$rel" ;;
+    set)
+      [[ $# -eq 4 ]] || die "$usage"
+      local n; n="$(note_arg "$4")"
+      set_meta "$VAULT/$n" feature "\"$feature\""
+      set_meta "$VAULT/$n" project "\"$project\""
+      echo "$n -> $project / $feature" ;;
+    status)
+      [[ "${4:-}" =~ ^(planned|building|done)$ ]] || die "$usage"
+      [[ -f "$VAULT/$rel" ]] || die "no feature note $rel (lab feature new)"
+      set_meta "$VAULT/$rel" status "$4"
+      echo "$rel: $4" ;;
     *) die "$usage" ;;
   esac
 }
@@ -276,10 +311,13 @@ lab: run the solo Analysis Lab. Prints paths, ids and URLs only.
 
 Vault (Obsidian notes in $VAULT; edit .md files directly)
   lab notes [filter]                     notes: modified date, path
-  lab new [-p <project>] <title>         Analyses/<title>.md from Templates/Analysis.md
+  lab new [-p <project> [-f <feature>]] <title>   Analyses/<title>.md from Templates/Analysis.md
   lab projects                           projects: number of notes, name
   lab project new <name> [about]         Projects/<name>.md
   lab project set <project> <note path>  put an existing note in a project
+  lab feature new <project> <feature> [about]       a part of a project: Projects/<project>/<feature>.md
+  lab feature set <project> <feature> <note path>   put an existing note in a feature
+  lab feature status <project> <feature> planned|building|done
   lab tasks [--all]                      open tasks: due, file, text  (- [ ] ... 📅 YYYY-MM-DD)
   lab commit <message>                   git add + commit in the vault (do this after every change)
 
@@ -315,6 +353,7 @@ case "$cmd" in
   new) new_cmd "$@" ;;
   projects) projects_cmd ;;
   project) project_cmd "$@" ;;
+  feature) feature_cmd "$@" ;;
   tasks) tasks_cmd "$@" ;;
   commit) commit_cmd "$@" ;;
   sync) sync_cmd "$@" ;;

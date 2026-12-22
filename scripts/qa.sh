@@ -109,8 +109,8 @@ opts="$(curl -s -b "$JAR" "$B:8384/rest/config/options" | jq -c '[.globalAnnounc
 [[ "$(curl -s -b "$JAR" "$B:8384/rest/config/folders" | jq -r '.[].id' | xargs)" == vault ]] && ok "Syncthing shares exactly one folder: vault" || bad "unexpected Syncthing folders"
 [[ "$(code -b "$JAR" "$B:9999/")" == 200 ]] && ok "Dozzle via login" || bad "Dozzle"
 home="$(curl -s -b "$JAR" "$B/")"
-grep -q 'id="in-progress"' <<<"$home" && ok "website front page shows work in progress" || bad "website front page"
-for p in projects/ analyses/ tasks diagrams lab/; do
+grep -q 'id="recent"' <<<"$home" && ok "website Home shows the most recent work" || bad "website Home"
+for p in projects/ tasks projects/about-this-lab projects/about-this-lab/plan projects/about-this-lab/diagrams; do
   [[ "$(code -b "$JAR" "$B/$p")" == 200 ]] && ok "website page /$p" || bad "website page /$p"
 done
 curl -s -o /dev/null -D - -b "$JAR" "$B/tasks" | grep -qi '^cache-control: no-cache' && ok "browsers check for newer pages" || bad "pages can be stale after an update (no Cache-Control)"
