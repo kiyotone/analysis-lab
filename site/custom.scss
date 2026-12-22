@@ -1,0 +1,29 @@
+@use "./variables.scss" as *;
+
+// Analysis Lab overrides (copied over Quartz's quartz/styles/custom.scss by site/Dockerfile).
+
+// Diagrams: draw labels in the reading font, not the code font (narrower, so boxes fit their text).
+.mermaid,
+.mermaid-content {
+  --pele-font: var(--bodyFont);
+}
+
+// Dark mode: give boxes a visible edge against the page.
+:root[saved-theme="dark"] .mermaid,
+:root[saved-theme="dark"] .mermaid-content {
+  --pele-border: var(--gray);
+  --pele-surface: #2a2a2e;
+}
+
+// Narrow screens: keep diagrams at full size and scroll sideways instead of shrinking text to ~6px.
+// The expand button (top right of each diagram) still opens a zoomable full-screen view.
+@media (max-width: 800px) {
+  div.mermaid {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.25rem;
+  }
+  div.mermaid > svg {
+    max-width: none !important;
+  }
+}

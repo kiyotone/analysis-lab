@@ -1,0 +1,9 @@
+.env
+.agent.env
+backups/
+.claude/settings.local.json
+gate.env
+gate.env
+*.env
+vault/
+backups/

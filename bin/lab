@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# lab: small CLI for Claude to run the solo Analysis Lab: Obsidian vault (files + git + Syncthing),
+# Grist (HTTP API, curl + jq). Credentials come from ../.agent.env (never printed). Run `lab help`.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+ENVF="$ROOT/.agent.env"
+VAULT="$ROOT/vault"
+
+die() { echo "lab: $*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null || die "missing dependency: $1"; }
+need curl; need jq
+
+[[ -r "$ENVF" ]] || die "cannot read $ENVF"
+set -a; . "$ENVF"; set +a
+
+need_var() { for v in "$@"; do [[ -n "${!v:-}" ]] || die "$v is not set in .agent.env"; done; }
+
+# http <app-label> <curl args...>  -> prints body; dies with a short message on HTTP >= 400.
+# Auth headers are passed through a curl config on stdin-less fd so secrets never appear in argv.
+http() {
+  local label="$1"; shift
+  local out code body
+  out="$(curl -sS --max-time 60 -w $'\n%{http_code}' "$@")" || die "$label: connection failed"
+  code="${out##*$'\n'}"; body="${out%$'\n'*}"
+  if (( code >= 400 )); then
+    local msg
+    msg="$(jq -r '(.message // .error // .details // empty) | if type=="array" then join("; ") else tostring end' <<<"$body" 2>/dev/null || true)"
+    [[ -n "$msg" ]] || msg="$(head -c 200 <<<"$body")"
+    echo "lab: $label: HTTP $code: $msg" >&2
+    return 22
+  fi
+  printf '%s' "$body"
+}
+
+authcfg() { printf 'header = "Authorization: Bearer %s"\n' "$1"; }
+
+# ---------------------------------------------------------------- Grist
+GRIST_ORG="${GRIST_ORG:-lab}"
+gr() { # gr <method> <path> [curl args...]
+  need_var GRIST_URL GRIST_API_KEY
+  local m="$1" p="$2"; shift 2
+  http grist -K <(authcfg "$GRIST_API_KEY") -X "$m" "$GRIST_URL/api/$p" "$@"
+}
+gr_url() { echo "$GRIST_URL/o/$GRIST_ORG/$1"; }
+# doc arg: id, or exact doc name
+gr_doc() {
+  local d="$1" r
+  r="$(gr GET "orgs/$GRIST_ORG/workspaces" | jq -r --arg d "$d" '[.[].docs[] | select(.id==$d or .urlId==$d or .name==$d)][0].id // empty')"
+  [[ -n "$r" ]] || die "grist: no doc '$d' (see: lab grist docs)"
+  echo "$r"
+}
+# records JSON from file: CSV, JSON array of objects, or {"records":[{"fields":{}}]}
+gr_records() {
+  case "$1" in
+    *.csv) need python3
+      python3 -I -c 'import csv,json,sys
+def v(x):
+    try: return int(x)
+    except ValueError:
+        try: return float(x)
+        except ValueError: return x
+print(json.dumps({"records":[{"fields":{k:v(x) for k,x in r.items()}} for r in csv.DictReader(open(sys.argv[1],newline=""))]}))' "$1" ;;
+    *) jq -c 'if type=="array" then {records: map({fields: .})} else . end' "$1" ;;
+  esac
+}
+
+grist_cmd() {
+  local sub="${1:-}"; shift || true
+  case "$sub" in
+    docs) gr GET "orgs/$GRIST_ORG/workspaces" | jq -r '.[] as $w | $w.docs[] | "\(.id)\t\(.name)\t\($w.name)"' ;;
+    tables)
+      [[ $# -ge 1 ]] || die "usage: lab grist tables <doc>"
+      local d; d="$(gr_doc "$1")"
+      for t in $(gr GET "docs/$d/tables" | jq -r '.tables[].id'); do
+        printf '%s\t%s\n' "$t" "$(gr GET "docs/$d/tables/$t/columns" | jq -r '[.columns[] | .id + (if .fields.isFormula and .fields.formula != "" then "=" else "" end)] | join(",")')"
+      done ;;
+    get)
+      [[ $# -ge 2 ]] || die "usage: lab grist get <doc> <table>"
+      local d; d="$(gr_doc "$1")"
+      gr GET "docs/$d/download/csv?tableId=$2"; echo ;;
+    sql)
+      [[ $# -ge 2 ]] || die "usage: lab grist sql <doc> <SELECT ...>"
+      local d; d="$(gr_doc "$1")"
+      jq -nc --arg q "$2" '{sql:$q}' | gr POST "docs/$d/sql" -H 'Content-Type: application/json' -d @- |
+        jq -r '(.records[0].fields // {} | keys_unsorted) as $k | ($k|@csv), (.records[] | [.fields[$k[]] | if type=="object" or type=="array" then tojson else . end] | @csv)' ;;
+    add)
+      [[ $# -ge 3 ]] || die "usage: lab grist add <doc> <table> <file.json|file.csv>"
+      [[ -r "$3" ]] || die "cannot read $3"
+      local d recs; d="$(gr_doc "$1")"; recs="$(gr_records "$3")"
+      if ! gr GET "docs/$d/tables" | jq -e --arg t "$2" 'any(.tables[]; .id==$t)' >/dev/null; then
+        jq -c --arg t "$2" '{tables:[{id:$t, columns:[.records[0].fields | keys_unsorted[] | {id: ., fields:{label: .}}]}]}
+          | .tables[0].columns |= map(.fields.type = ($r0[.id] | if type=="number" then "Numeric" elif type=="boolean" then "Bool" else "Text" end))' \
+          --argjson r0 "$(jq -c '.records[0].fields' <<<"$recs")" <<<"$recs" |
+          gr POST "docs/$d/tables" -H 'Content-Type: application/json' -d @- >/dev/null
+        echo "created table $2"
+      fi
+      gr POST "docs/$d/tables/$2/records" -H 'Content-Type: application/json' -d "$recs" | jq -r '"added \(.records|length) rows"'
+      gr_url "$d" ;;
+    add-column)
+      [[ $# -ge 3 ]] || die "usage: lab grist add-column <doc> <table> <col> [formula] [type]"
+      local d; d="$(gr_doc "$1")"
+      jq -nc --arg c "$3" --arg f "${4:-}" --arg ty "${5:-}" \
+        '{columns:[{id:$c, fields:({label:$c} + (if $f=="" then {} else {formula:$f,isFormula:true} end) + (if $ty=="" then {} else {type:$ty} end))}]}' |
+        gr PUT "docs/$d/tables/$2/columns" -H 'Content-Type: application/json' -d @- >/dev/null
+      echo "column $3 ok"; gr_url "$d" ;;
+    create-doc)
+      [[ $# -ge 1 ]] || die "usage: lab grist create-doc <name>"
+      local ws d
+      ws="$(gr GET "orgs/$GRIST_ORG/workspaces" | jq -r '.[0].id')"
+      d="$(jq -nc --arg n "$1" '{name:$n}' | gr POST "workspaces/$ws/docs" -H 'Content-Type: application/json' -d @- | jq -r .)"
+      # new docs start with an empty Table1; drop it so `lab grist add` creates the real tables
+      gr POST "docs/$d/apply" -H 'Content-Type: application/json' -d '[["RemoveTable","Table1"]]' >/dev/null || true
+      printf '%s\t%s\n' "$d" "$1"; gr_url "$d" ;;
+    *) die "usage: lab grist docs|tables|get|sql|add|add-column|create-doc (see lab help)" ;;
+  esac
+}
+
+# ---------------------------------------------------------------- Vault (notes, tasks)
+vgit() { git -C "$VAULT" "$@"; }
+
+notes_cmd() { # list notes (path relative to vault), optional case-insensitive filter on path
+  ( cd "$VAULT" && find . -name '*.md' -not -path './.*' -not -path './Templates/*' -printf '%TY-%Tm-%Td\t%P\n' ) |
+    { if [[ -n "${1:-}" ]]; then grep -i -- "$1" || true; else cat; fi; } | sort -r
+}
+
+new_cmd() { # new analysis note from the template
+  [[ $# -ge 1 ]] || die "usage: lab new <title>"
+  [[ "$1" != */* ]] || die "title must not contain /"
+  local f="$VAULT/Analyses/$1.md"
+  [[ -e "$f" ]] && die "exists: Analyses/$1.md"
+  sed -e "s/{{title}}/$(printf '%s' "$1" | sed 's/[&/\]/\\&/g')/" -e "s/{{date}}/$(date +%F)/" "$VAULT/Templates/Analysis.md" > "$f"
+  echo "Analyses/$1.md"
+}
+
+tasks_cmd() { # open tasks across the vault: file, due, text   (--all includes done)
+  local pat='^\s*- \[ \] '; [[ "${1:-}" == --all ]] && pat='^\s*- \[[ xX]\] '
+  ( cd "$VAULT" && command grep -rnP --include='*.md' --exclude-dir=Templates --exclude-dir='.*' "$pat" -- * || true ) |
+    awk -F: '{f=$1; $1=""; $2=""; sub(/^  /,""); due="-"; if (match($0,/📅 ?[0-9]{4}-[0-9]{2}-[0-9]{2}/)) due=substr($0,RSTART+length("📅"),RLENGTH-length("📅")); gsub(/^ +/,"",due); t=$0; sub(/^[ \t]*- \[.\] /,"",t); print due "\t" f "\t" t}' |
+    sort
+}
+
+commit_cmd() { # stage everything in the vault and commit
+  [[ $# -ge 1 ]] || die "usage: lab commit <message>"
+  vgit add -A
+  if vgit diff --cached --quiet; then echo "nothing to commit"; return; fi
+  vgit diff --cached --name-status | sed 's/^/  /'
+  vgit commit -q -m "$1" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  vgit log -1 --format='%h %s'
+}
+
+# ---------------------------------------------------------------- Syncthing
+# Runs `syncthing cli` inside the container; the API key is read there and never leaves it.
+st() {
+  docker exec lab-syncthing sh -c 'k=$(sed -n "s:.*<apikey>\(.*\)</apikey>.*:\1:p" /var/syncthing/config/config.xml); exec syncthing cli --gui-address=127.0.0.1:8384 --gui-apikey="$k" "$@"' st "$@"
+}
+sync_cmd() {
+  local sub="${1:-status}"; shift || true
+  case "$sub" in
+    status)
+      echo "server id: $(st show system | jq -r .myID)"
+      local me; me="$(st show system | jq -r .myID)"
+      echo "vault shared with: $(st config folders vault devices list | grep -vc "^$me$") device(s)"
+      st show connections | jq -r --arg me "$me" '.connections | to_entries[] | select(.key != $me) | "device \(.key[0:7]): \(if .value.connected then "connected " + .value.address else "offline" end)"'
+      st show pending devices | jq -r 'to_entries[]? | "pending device \(.key) (\(.value.name // "?")) -> lab sync accept"' ;;
+    id) st show system | jq -r .myID ;;
+    accept) # accept every pending device and share the vault with it
+      local ids; ids="$(st show pending devices | jq -r 'keys[]?')"
+      [[ -n "$ids" ]] || { echo "no pending devices"; return; }
+      for id in $ids; do
+        local name; name="$(st show pending devices | jq -r --arg i "$id" '.[$i].name // "device"')"
+        st config devices add --device-id "$id" --name "$name" --addresses dynamic >/dev/null
+        st config folders vault devices add --device-id "$id" >/dev/null
+        echo "accepted $name ($id), sharing vault"
+      done ;;
+    *) die "usage: lab sync [status|id|accept]" ;;
+  esac
+}
+
+# ---------------------------------------------------------------- website
+url_cmd() { # vault path -> website URL (Quartz slug: lowercase, spaces to -, no .md)
+  [[ $# -ge 1 ]] || die "usage: lab url <vault path>"
+  local p="${1#vault/}"; p="${p%.md}"
+  p="$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]' | sed -e 's/ /-/g' -e 's/[?#&%"]//g')"
+  [[ "$p" == home ]] && p=""
+  echo "http://100.90.187.54/$p"
+}
+
+# ---------------------------------------------------------------- misc
+status_cmd() {
+  docker compose -f "$ROOT/docker-compose.yml" --project-directory "$ROOT" ps -a --format '{{.Name}}\t{{.State}}\t{{.Status}}' 2>/dev/null ||
+    die "docker compose ps failed"
+}
+
+usage() { cat <<EOF
+lab: run the solo Analysis Lab. Prints paths, ids and URLs only.
+
+Vault (Obsidian notes in $VAULT; edit .md files directly)
+  lab notes [filter]                     notes: modified date, path
+  lab new <title>                        Analyses/<title>.md from Templates/Analysis.md
+  lab tasks [--all]                      open tasks: due, file, text  (- [ ] ... 📅 YYYY-MM-DD)
+  lab commit <message>                   git add + commit in the vault (do this after every change)
+
+Sync (Syncthing to Obsidian on laptop / Android)
+  lab sync [status]                      folder state, devices, pending pairing requests
+  lab sync id                            this server's device ID
+  lab sync accept                        accept pending devices and share the vault
+
+Grist (tables, decision matrices)     <doc> = id or exact name
+  lab grist docs
+  lab grist tables <doc>                 table ids + columns (col= means formula)
+  lab grist get <doc> <table>            CSV
+  lab grist sql <doc> "<SELECT ...>"     CSV (read-only SQL)
+  lab grist add <doc> <table> <file.json|file.csv>   creates the table if missing
+  lab grist add-column <doc> <table> <col> [formula] [type]   e.g. '\$Score * \$Weight' Numeric
+  lab grist create-doc <name>
+
+  lab url <vault path>                   website URL of a note (e.g. "Analyses/My note.md")
+  lab status                             containers: name, state, status
+  lab qa [--quick]                       full health/security test (scripts/qa.sh)
+  lab help
+EOF
+}
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  notes) notes_cmd "$@" ;;
+  new) new_cmd "$@" ;;
+  tasks) tasks_cmd "$@" ;;
+  commit) commit_cmd "$@" ;;
+  sync) sync_cmd "$@" ;;
+  url) url_cmd "$@" ;;
+  grist) grist_cmd "$@" ;;
+  status) status_cmd ;;
+  qa) exec bash "$ROOT/scripts/qa.sh" "$@" ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

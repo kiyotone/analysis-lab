@@ -1,0 +1,49 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./bin/lab *)",
+      "Bash(bin/lab *)",
+      "Bash(jq *)",
+      "Bash(docker compose ps *)",
+      "Bash(docker compose logs *)",
+      "Bash(git -C vault status *)",
+      "Bash(git -C vault log *)",
+      "Bash(git -C vault diff *)",
+      "Bash(git -C vault show *)",
+      "Edit(./vault/**)",
+      "Write(./vault/**)",
+      "Bash(curl http://100.90.187.54:8484/*)",
+      "Bash(curl -s http://100.90.187.54:8484/*)",
+      "Bash(curl -sS http://100.90.187.54:8484/*)",
+      "Bash(curl http://100.90.187.54:8384/*)",
+      "Bash(curl -s http://100.90.187.54:8384/*)",
+      "Bash(curl -sS http://100.90.187.54:8384/*)",
+      "Bash(curl http://100.90.187.54:9999/*)",
+      "Bash(curl -s http://100.90.187.54:9999/*)",
+      "Bash(curl -sS http://100.90.187.54:9999/*)",
+      "Bash(curl http://100.90.187.54/*)",
+      "Bash(curl -s http://100.90.187.54/*)",
+      "Bash(curl -sS http://100.90.187.54/*)",
+      "Bash(docker compose logs --tail *)",
+      "Bash(bash scripts/qa.sh *)",
+      "Bash(bash scripts/qa.sh)"
+    ],
+    "deny": [
+      "Bash(docker compose down *-v*)",
+      "Bash(docker-compose down *-v*)",
+      "Bash(docker volume rm *)",
+      "Bash(docker volume prune *)",
+      "Bash(docker system prune *)",
+      "Bash(rm -rf *)",
+      "Bash(rm -fr *)",
+      "Bash(docker compose config *)",
+      "Read(./.env)",
+      "Read(./.agent.env)",
+      "Edit(./.env)",
+      "Edit(./.agent.env)",
+      "Read(./backups/**)",
+      "Read(./gate.env)",
+      "Edit(./gate.env)"
+    ]
+  }
+}

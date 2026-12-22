@@ -1,0 +1,121 @@
+# Analysis Lab (solo): an Obsidian vault synced over NetBird, a browser view of it, plus Grist for data.
+# One login (lab-gate) in front of every web app. Only Caddy (web) and Syncthing's sync port are
+# published, and only on BIND_IP (your NetBird IP); the apps sit on the internal network.
+#
+#   docker compose up -d      start everything
+#   docker compose ps         status
+#   bash scripts/qa.sh        full health / security check
+
+name: analysis-lab
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  # ---------- Front door: the single login + reverse proxy for every web app ----------
+  caddy:
+    <<: *common
+    image: caddy:2-alpine
+    container_name: lab-caddy
+    depends_on: [auth]
+    env_file: gate.env
+    environment:
+      OWNER_EMAIL: ${OWNER_EMAIL}
+    ports:
+      - "${BIND_IP}:80:80"        # website + login page
+      - "${BIND_IP}:8484:8484"    # Grist
+      - "${BIND_IP}:8384:8384"    # Syncthing UI
+      - "${BIND_IP}:9999:9999"    # Dozzle
+    volumes:
+      - ./gate/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+  auth:
+    <<: *common
+    image: python:3.13-alpine
+    container_name: lab-auth
+    user: "65534:65534"
+    env_file: gate.env
+    command: ["python", "-I", "/app/auth.py"]
+    volumes:
+      - ./gate/auth.py:/app/auth.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/healthz')"]
+      interval: 30s
+      timeout: 5s
+
+  # ---------- Notes: the vault folder ./vault, synced to Obsidian on your devices ----------
+  syncthing:
+    <<: *common
+    image: syncthing/syncthing:2.2.0
+    container_name: lab-syncthing
+    hostname: dev1-lab
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      UMASK: "002"
+    ports:
+      - "${BIND_IP}:22000:22000/tcp"    # sync protocol (device-ID authenticated, TLS)
+      - "${BIND_IP}:22000:22000/udp"
+    volumes:
+      - syncthing_data:/var/syncthing
+      - ./vault:/var/syncthing/vault
+
+  # ---------- Browser view of the vault (read-only website, rebuilt ~10 s after any change) ----------
+  site-builder:
+    <<: *common
+    build: ./site
+    image: lab-site-builder:5.5.0          # Quartz version; bump ARG QUARTZ_VERSION in site/Dockerfile
+    container_name: lab-site-builder
+    mem_limit: 768m
+    volumes:
+      - ./vault:/vault:ro
+      - site_public:/out
+
+  site:
+    <<: *common
+    image: nginx:alpine-slim
+    container_name: lab-site
+    depends_on: [site-builder]
+    volumes:
+      - site_public:/out:ro
+      - ./site/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  # ---------- Data tables, decision matrices (formulas, filters, charts) ----------
+  grist:
+    <<: *common
+    image: gristlabs/grist:latest
+    container_name: lab-grist
+    environment:
+      APP_HOME_URL: http://${BIND_IP}:8484
+      GRIST_SESSION_SECRET: ${GRIST_SECRET}
+      GRIST_DEFAULT_EMAIL: ${OWNER_EMAIL}
+      GRIST_SINGLE_ORG: lab
+      GRIST_TELEMETRY_LEVEL: "off"
+      # Signed in by the front door: Caddy sets this header after the lab login (clients can't).
+      GRIST_LOGIN_SYSTEM_TYPE: forward-auth
+      GRIST_FORWARD_AUTH_HEADER: X-Lab-User-Email
+      GRIST_IGNORE_SESSION: "true"
+      GRIST_FORCE_LOGIN: "true"
+    volumes:
+      - grist_data:/persist
+
+  # ---------- Logs ----------
+  dozzle:
+    <<: *common
+    image: amir20/dozzle:latest
+    container_name: lab-dozzle
+    environment:
+      DOZZLE_AUTH_PROVIDER: forward-proxy
+      DOZZLE_NO_ANALYTICS: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  syncthing_data:
+  grist_data:
+  site_public:
+  caddy_data:

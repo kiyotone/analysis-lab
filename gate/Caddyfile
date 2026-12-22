@@ -1,0 +1,77 @@
+# Front door: the only container on the NetBird IP for web traffic.
+# Every request must carry a valid lab-gate session cookie (one login, all ports);
+# then Caddy signs in to each app with that app's own key/header. Secrets come from gate.env.
+{
+	auto_https off
+	admin off
+}
+
+(login) {
+	forward_auth auth:9000 {
+		uri /verify
+		copy_headers X-Auth-User
+	}
+}
+
+(security_headers) {
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
+}
+
+# :80  website (Quartz) + the login page itself
+http://:80 {
+	import security_headers
+	handle /auth/* {
+		reverse_proxy auth:9000
+	}
+	handle {
+		import login
+		reverse_proxy site:80
+	}
+}
+
+# :8484  Grist. Browser: trusted email header. Scripts: Grist API key (Bearer) only.
+http://:8484 {
+	import security_headers
+	@apikey {
+		path /api/* /o/*/api/*
+		header Authorization "Bearer *"
+	}
+	handle @apikey {
+		reverse_proxy grist:8484 {
+			header_up -X-Lab-User-Email
+		}
+	}
+	handle {
+		import login
+		reverse_proxy grist:8484 {
+			header_up X-Lab-User-Email {$OWNER_EMAIL}
+			header_up -Authorization
+		}
+	}
+}
+
+# :8384  Syncthing web UI, signed in with its API key.
+http://:8384 {
+	import security_headers
+	import login
+	reverse_proxy syncthing:8384 {
+		header_up X-API-Key {$SYNCTHING_API_KEY}
+		header_up -Authorization
+	}
+}
+
+# :9999  Dozzle logs, forward-proxy identity.
+http://:9999 {
+	import security_headers
+	import login
+	reverse_proxy dozzle:8080 {
+		header_up Remote-User {$GATE_USER}
+		header_up Remote-Email {$OWNER_EMAIL}
+		header_up Remote-Name {$GATE_USER}
+		header_up -Authorization
+	}
+}
