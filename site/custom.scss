@@ -64,6 +64,11 @@ $latin-ext: "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F";
   --line-none: #93a0ba;
 }
 
+:root:root {
+  // Quartz writes the code font with no fallback, so Windows would show code in a serif font
+  --codeFont: ui-monospace, "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
+}
+
 // ---------------------------------------------------------------- page shell
 .page[data-frame="default"] {
   max-width: none;
@@ -352,6 +357,9 @@ $latin-ext: "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F";
     margin: 1.5rem 0 0.75rem;
     font-size: 1.2rem;
     color: var(--dark);
+  }
+  > :first-child > :first-child {
+    margin-top: 0;
   }
   > :last-child,
   > :last-child > :last-child {
@@ -695,10 +703,12 @@ details.lab-card summary {
   --pele-font: var(--bodyFont);
   --pele-border: var(--dark);
   --pele-surface: var(--lab-card);
+  --pele-accent: #9db8f5; // gantt bars, with dark text on them
 }
 :root[saved-theme="dark"] .mermaid,
 :root[saved-theme="dark"] .mermaid-content {
   --pele-border: var(--gray);
+  --pele-accent: #3b5592;
 }
 .mermaid-diagram {
   margin: 0.5rem 0 1rem;
@@ -709,8 +719,19 @@ details.lab-card summary {
   --pele-bg: var(--lab-soft);
   padding: 1.5rem 1rem;
   text-align: center;
-  // never shrink a diagram until its text is unreadable: scroll sideways, or open it full screen
+  // a wide diagram keeps its size and scrolls sideways, instead of shrinking until nobody can read it;
+  // the button in the corner opens it full screen, with zoom
   overflow-x: auto;
+  > svg {
+    max-width: none !important;
+  }
+  > .pele-zoom {
+    display: none !important;
+  }
+}
+// search previews never draw diagrams, so don't show their source there
+.search .mermaid-diagram {
+  display: none;
 }
 .mermaid-diagram > .expand-button {
   opacity: 1;

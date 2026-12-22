@@ -3,7 +3,7 @@ configuration:
   pageTitle: Analysis Lab
   pageTitleSuffix: ""
   enableSPA: true
-  enablePopovers: true
+  enablePopovers: false # previews cover the page and show diagrams as raw code
   prefetch: viewport
   analytics: null
   locale: en-US
