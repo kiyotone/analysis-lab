@@ -23,9 +23,9 @@ LAB_PASSWORD="$(sed -n "s/^LAB_PASSWORD='\(.*\)'$/\1/p" gate.env)"
 
 # ---------------------------------------------------------------------------
 section "Containers"
-expected="lab-auth lab-caddy lab-dozzle lab-grist lab-site lab-site-builder lab-syncthing"
+expected="lab-auth lab-caddy lab-connector lab-dozzle lab-grist lab-site lab-site-builder lab-syncthing"
 running="$(docker compose ps --format '{{.Name}} {{.State}}' | awk '$2=="running"{print $1}' | sort | xargs)"
-[[ "$running" == "$expected" ]] && ok "all 7 containers running" || bad "running: '$running' expected: '$expected'"
+[[ "$running" == "$expected" ]] && ok "all 8 containers running" || bad "running: '$running' expected: '$expected'"
 for c in $expected; do
   h="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$c" 2>/dev/null)"
   r="$(docker inspect -f '{{.RestartCount}}' "$c" 2>/dev/null)"
@@ -44,9 +44,9 @@ want="$IP:22000-> $IP:80-> $IP:8384-> $IP:8484-> $IP:9999->"
 [[ "$(tr ' ' '\n' <<<"$ports" | sort | xargs)" == "$(tr ' ' '\n' <<<"$want" | sort | xargs)" ]] \
   && ok "published only: 80 8384 8484 9999 22000 on $IP" || bad "published ports: $ports"
 docker ps --format '{{.Ports}}' | grep -q '0\.0\.0\.0:\|:::' && bad "something is published on all interfaces" || ok "nothing published on 0.0.0.0/::"
-for p in 3000 3001 3002 3456 8080 8081 2019 9000; do
+for p in 3000 3001 3002 3456 8080 8081 2019 9000 9100; do
   timeout 2 bash -c "</dev/tcp/$IP/$p" 2>/dev/null && bad "port $p is open" || true
-done; ok "old/internal ports closed (3000 3001 3002 3456 8080 8081 2019 9000)"
+done; ok "old/internal ports closed (3000 3001 3002 3456 8080 8081 2019 9000 9100)"
 timeout 2 bash -c "</dev/tcp/$IP/22000" 2>/dev/null && ok "Syncthing sync port 22000 reachable" || bad "port 22000 not reachable"
 timeout 2 bash -c "</dev/tcp/127.0.0.1/80" 2>/dev/null && bad "web reachable on localhost" || ok "not reachable on localhost"
 
@@ -130,6 +130,26 @@ fi
 [[ "$(docker inspect -f '{{.Config.User}}' lab-auth)" == 65534:65534 ]] && ok "login service runs as nobody" || bad "login service user"
 
 # ---------------------------------------------------------------------------
+section "Lab connector (keys for other computers)"
+mcp() { # <key> <json> -> body, then the HTTP code on its own line
+  printf 'header = "Authorization: Bearer %s"\n' "$1" |
+    curl -s --max-time 15 -K - -w '\n%{http_code}' -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d "$2" "$B/mcp"
+}
+call() { printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":%s}}' "$1" "$2"; }
+list='{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+[[ "$(code -d "$list" "$B/mcp")" == 401 && "$(mcp lab_junkjunkjunkjunkjunkjunk "$list" | tail -1)" == 401 ]] && ok "no key or a wrong key -> 401" || bad "connector answers without a valid key"
+[[ "$(code -b "$JAR" -d "$list" "$B/mcp")" == 401 ]] && ok "the browser login is not a key" || bad "browser login opens the connector"
+./bin/lab key revoke qa-temp >/dev/null 2>&1
+qk="$(./bin/lab key new qa-temp --raw)"
+[[ "$(mcp "$qk" "$list" | head -1 | jq -r '.result.tools | length')" == 5 ]] && ok "a new key works (5 tools)" || bad "new key does not work"
+mcp "$qk" "$(call lab_guide '{}')" | head -1 | grep -q 'Which job is it' && ok "connector serves the analysis guide" || bad "analysis guide missing"
+mcp "$qk" "$(call lab_overview '{}')" | head -1 | jq -e '.result.isError == false' >/dev/null && ok "connector reads the vault" || bad "connector can't read the vault"
+[[ "$(mcp "$qk" "$(call lab_read_note '{"path":"Lab/../../../keys/keys.txt"}')" | head -1 | jq -r .result.isError)" == true ]] && ok "connector stays inside the notes" || bad "connector path escape"
+[[ "$(docker exec lab-connector sh -c 'test -w /vault/Analyses && test -w /vault/.git && ! test -w /keys && echo yes' 2>/dev/null)" == yes ]] && ok "connector can save notes, not keys" || bad "connector file permissions"
+./bin/lab key revoke qa-temp >/dev/null
+[[ "$(mcp "$qk" "$list" | tail -1)" == 401 ]] && ok "a revoked key stops at once" || bad "revoked key still works"
+
+# ---------------------------------------------------------------------------
 section "Vault"
 check "vault is a git repo" git -C vault rev-parse --git-dir
 [[ -z "$(git -C vault status --porcelain)" ]] && ok "vault has no uncommitted changes" || note "vault has uncommitted changes (lab commit)"
@@ -147,7 +167,7 @@ if (( ! QUICK )); then
     gzip -t "$f" && ok "backup created and readable ($(du -h "$f" | cut -f1))" || bad "backup archive corrupt"
     names="$(tar tzf "$f" | sed 's#^[^/]*/##' | xargs)"
     missing=""
-    for n in vault.tar.gz grist_data.tar.gz syncthing_data.tar.gz gate.env docker-compose.yml gate/Caddyfile gate/auth.py; do
+    for n in vault.tar.gz grist_data.tar.gz syncthing_data.tar.gz gate.env docker-compose.yml gate/Caddyfile gate/auth.py connector/server.py keys/keys.txt; do
       grep -qF " $n " <<<" $names " || missing="$missing $n"
     done
     [[ -z "$missing" ]] && ok "backup holds vault, Grist, Syncthing, login config, compose" || bad "backup lacks:$missing"

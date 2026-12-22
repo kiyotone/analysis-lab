@@ -7,3 +7,5 @@ gate.env
 *.env
 /vault
 /backups
+/keys/*
+!/keys/.gitkeep

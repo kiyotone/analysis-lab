@@ -36,6 +36,7 @@ that lifecycle; it is not a generic wiki or notes app.
 - Home page priorities (owner decision): 1. work in progress by stage, 2. what's due, overdue first.
 - Look (owner decision, 2026-12-22): "transit map". Each analysis is a coloured line with a big stop at its stage.
 - Generator today: Quartz 5.5 static site; nginx; Caddy login gate. Server: 4 cores / 3.8 GB, keep it light.
+- Claude on the owner's other computers writes through the lab connector with a per-device key (owner decision, 2026-12-22).
 - No browser automation on the server; visual checks rely on the owner looking.
 
 ## Evidence on Hand

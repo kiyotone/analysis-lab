@@ -95,6 +95,31 @@ services:
       - site_public:/out:ro
       - ./site/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
+  # ---------- Lab connector: Claude on other computers reads and writes notes with a lab key (`lab key`) ----------
+  connector:
+    <<: *common
+    build: ./connector
+    image: lab-connector:1
+    container_name: lab-connector
+    mem_limit: 128m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      SITE_URL: http://${BIND_IP}
+    volumes:
+      - type: bind
+        source: /data/analysis-lab/vault
+        target: /vault
+        bind: { create_host_path: false }
+      - ./keys:/keys:ro
+      - ./.claude/skills/analysis:/guide:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/healthz')"]
+      interval: 30s
+      timeout: 5s
+
   # ---------- Data tables, decision matrices (formulas, filters, charts) ----------
   grist:
     <<: *common

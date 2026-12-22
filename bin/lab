@@ -223,6 +223,39 @@ sync_cmd() {
   esac
 }
 
+# ---------------------------------------------------------------- lab keys (for the connector, see README section 8)
+KEYFILE="$ROOT/keys/keys.txt"   # "<device> <sha256 of the key>"; the key itself is shown once and never stored
+key_cmd() {
+  local sub="${1:-list}" name="${2:-}"
+  if [[ "$sub" != list ]]; then
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$ ]] || die "usage: lab key new|revoke <device>   (letters, digits, - and _)"
+  fi
+  touch "$KEYFILE"; chmod 600 "$KEYFILE"
+  case "$sub" in
+    list) if [[ -s "$KEYFILE" ]]; then cut -d' ' -f1 "$KEYFILE"; else echo "no keys yet (lab key new <device>)"; fi ;;
+    new)
+      grep -q "^$name " "$KEYFILE" && die "'$name' already has a key; revoke it first: lab key revoke $name"
+      need openssl
+      local key; key="lab_$(openssl rand -hex 32)"
+      printf '%s %s\n' "$name" "$(printf '%s' "$key" | sha256sum | cut -d' ' -f1)" >> "$KEYFILE"
+      if [[ "${3:-}" == --raw ]]; then echo "$key"; return; fi
+      cat <<EOF
+Key for '$name'. It is shown only now. On that computer, with NetBird connected and Claude Code installed, run:
+
+claude mcp add --transport http --scope user lab http://100.90.187.54/mcp --header "Authorization: Bearer $key"
+
+Then start Claude Code in any folder and say: "Show my lab projects."
+EOF
+      ;;
+    revoke)
+      grep -q "^$name " "$KEYFILE" || die "no key for '$name' (lab key list)"
+      local rest; rest="$(grep -v "^$name " "$KEYFILE" || true)"
+      if [[ -n "$rest" ]]; then printf '%s\n' "$rest" > "$KEYFILE"; else : > "$KEYFILE"; fi
+      echo "revoked $name" ;;
+    *) die "usage: lab key [list] | new <device> | revoke <device>" ;;
+  esac
+}
+
 # ---------------------------------------------------------------- website
 url_cmd() { # vault path -> website URL (Quartz slug: lowercase, spaces to -, no .md)
   [[ $# -ge 1 ]] || die "usage: lab url <vault path>"
@@ -264,6 +297,11 @@ Grist (tables, decision matrices)     <doc> = id or exact name
   lab grist add-column <doc> <table> <col> [formula] [type]   e.g. '\$Score * \$Weight' Numeric
   lab grist create-doc <name>
 
+Keys (Claude on other computers, through the connector)
+  lab key [list]                         devices that have a key
+  lab key new <device>                   makes a key and prints the command to run on that device
+  lab key revoke <device>                the key stops working at once
+
   lab url <vault path>                   website URL of a note (e.g. "Analyses/My note.md")
   lab status                             containers: name, state, status
   lab qa [--quick]                       full health/security test (scripts/qa.sh)
@@ -280,6 +318,7 @@ case "$cmd" in
   tasks) tasks_cmd "$@" ;;
   commit) commit_cmd "$@" ;;
   sync) sync_cmd "$@" ;;
+  key) key_cmd "$@" ;;
   url) url_cmd "$@" ;;
   grist) grist_cmd "$@" ;;
   status) status_cmd ;;

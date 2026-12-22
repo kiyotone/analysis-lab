@@ -23,7 +23,7 @@ done
 
 cp .env gate.env docker-compose.yml "$work/"
 [ -f .agent.env ] && cp .agent.env "$work/"
-cp -r gate site bin scripts CLAUDE.md README.md "$work/"
+cp -r gate site connector keys bin scripts .claude CLAUDE.md README.md "$work/"
 tar czf "backups/lab-${stamp}.tar.gz" -C backups "tmp-${stamp}"
 rm -rf "$work"
 chmod 600 "backups/lab-${stamp}.tar.gz"

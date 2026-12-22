@@ -27,6 +27,10 @@ http://:80 {
 	handle /auth/* {
 		reverse_proxy auth:9000
 	}
+	# Lab connector for Claude on other computers: checks its own keys (`lab key`), not the browser login
+	handle /mcp {
+		reverse_proxy connector:9100
+	}
 	handle {
 		import login
 		reverse_proxy site:80

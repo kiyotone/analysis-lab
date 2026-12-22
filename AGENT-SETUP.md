@@ -18,6 +18,7 @@ reached over NetBird only.
 | lab-site-builder / lab-site | Quartz build of the vault + nginx | – |
 | lab-grist | data, decision matrices (forward-auth from Caddy) | – |
 | lab-dozzle | logs (forward-proxy auth from Caddy) | – |
+| lab-connector | notes for Claude on other computers, `/mcp` on port 80, own keys (`lab key`) | – |
 
 Files: `docker-compose.yml`, `gate/` (Caddyfile, auth.py), `site/` (Quartz Dockerfile, config, build loop, page generator, layout and styles),
 `vault/` (git repo), `bin/lab`, `scripts/` (setup, backup, qa), `CLAUDE.md`, `README.md`.
@@ -57,7 +58,7 @@ Files: `docker-compose.yml`, `gate/` (Caddyfile, auth.py), `site/` (Quartz Docke
 - `.agent.env` (mode 600): `GRIST_URL=http://<BIND_IP>:8484` and `GRIST_API_KEY` (created in step 5).
 
 ### 3. Start
-`docker compose up -d`, then `./bin/lab status`: all 7 containers running. The first start builds
+`docker compose up -d`, then `./bin/lab status`: all 8 containers running. The first start builds
 `lab-site-builder` (Quartz, pinned by `QUARTZ_VERSION` in `site/Dockerfile`).
 
 ### 4. Syncthing

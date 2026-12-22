@@ -11,6 +11,7 @@ files and APIs; the human reads (and sometimes edits) in Obsidian on laptop + An
 | Grist | http://100.90.187.54:8484 | larger datasets (to be retired; scores go in the note) |
 | Syncthing | http://100.90.187.54:8384 | sync status, device pairing (`lab sync`) |
 | Dozzle | http://100.90.187.54:9999 | container logs |
+| Connector | http://100.90.187.54/mcp | Claude on other computers reads/writes notes with a lab key (`connector/server.py`); it serves the `analysis` skill as its guide |
 
 **One login** (user `kirtan`) guards every web port: Caddy (`gate/Caddyfile`) checks the `lab-gate` session cookie
 (`gate/auth.py`), then signs in to each app with its own key/header. Only Caddy and Syncthing's sync port 22000 are
@@ -22,7 +23,7 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 1. No browser/GUI automation. Use files, `bin/lab`, `curl` + `jq`.
 2. Never run `docker compose down -v`, `docker volume rm/prune`, `docker system prune`, or delete data.
 3. Run `bash scripts/backup.sh` before changing `docker-compose.yml`.
-4. Secrets only in `.agent.env` / `.env` / `gate.env`. Never print or copy a key; never write one here or in the vault.
+4. Secrets only in `.agent.env` / `.env` / `gate.env`; lab keys only as hashes in `keys/`. The owner runs `lab key new`, not you. Never print or copy a key; never write one here or in the vault.
 5. If something truly needs a GUI, stop and tell the human exactly where to click.
 6. Verify API details against the running instance or official docs. Server: 4 cores / 3.8 GB, keep it light.
 7. After any change to compose, `gate/` or `site/`, run `lab qa` and fix every FAIL before finishing.

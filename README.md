@@ -17,7 +17,7 @@ shows the same notes in any browser, and **Grist** holds data and decision matri
  :9999  Dozzle     container logs
 ```
 
-Seven small containers, about 330 MB of RAM. Health and security are checked by `./bin/lab qa` (about 60 tests).
+Eight small containers, about 330 MB of RAM. Health and security are checked by `./bin/lab qa` (about 60 tests).
 
 ```mermaid
 flowchart LR
@@ -45,6 +45,7 @@ flowchart LR
 | **Website** (http://100.90.187.54) | Read-only view of the vault from any browser. Home shows every analysis as a transit line with a stop at its current stage, what is due, and the latest decision; Projects, Analyses, Plans & tasks, Diagrams and Lab notes have their own pages. Search, dark mode, phone layout. Built by Quartz 5.5 (`site/`), served by nginx. |
 | **Login** (lab-gate + Caddy, `gate/`) | One sign-in page for everything. The session cookie (signed with a secret key, valid 30 days) covers every port; Caddy then signs you in to each app with that app's own key or header, so you never see app logins. |
 | **Grist** | Spreadsheet plus database for anything numeric. |
+| **Connector** (`connector/`) | Lets Claude on your other computers read and write notes with a lab key. See section 8. |
 | **Dozzle** | Logs of the containers in the browser. |
 | **`bin/lab`** | Small CLI Claude uses (`./bin/lab help`). See section 6. |
 
@@ -149,3 +150,20 @@ Claude Code runs the lab headless: it edits notes in `vault/` directly and uses 
 - Keep `.env`, `.agent.env` and `gate.env` private (mode 600).
 - The website's maths support loads KaTeX from the jsDelivr CDN, so your browser contacts it; the diagram renderer
   (Pele), the font (Fira Sans) and everything else are served from the server.
+
+## 8. Claude on your other computers (lab keys)
+
+Claude Code on any computer that is on NetBird can use the lab with a **lab key**: no SSH, no copy of the notes, and no
+second Claude. A key lets it list, read, create and edit notes in `Analyses/`, `Projects/` and `Lab/`. It can't delete
+notes, run commands on the server or see passwords.
+
+1. On dev1: `./bin/lab key new <device>` (for example `work-laptop`). It prints one command with the key in it, once.
+2. On that computer: connect NetBird and run the command. Claude Code then has the lab in every folder.
+3. Say what you want: "In my analysis lab, create a project Inventory app and analyse SQLite or Postgres."
+
+One key per device. Lost one? `./bin/lab key revoke <device>` stops it at once. `./bin/lab key` lists devices. Every change
+is a commit in the vault that names the device: `git -C vault log --format='%an %s'`.
+
+How it works: `connector/server.py` is an MCP server behind Caddy at `http://100.90.187.54/mcp`. It keeps only SHA-256
+hashes of the keys (`keys/keys.txt`, gitignored). The Claude phone app and claude.ai can't use it: they connect from
+Anthropic's servers, which aren't on your NetBird network.
