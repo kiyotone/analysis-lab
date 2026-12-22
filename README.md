@@ -115,8 +115,9 @@ Copy backups off the server too.
 The copies on your devices are a sync, not a backup: a deletion syncs everywhere. (Syncthing keeps deleted or
 replaced files for 14 days in `vault/.stversions`.)
 
-**Restore**: untar a backup, put back `.env`, `.agent.env`, `gate.env`, `gate/`, `site/` and `vault/`, restore
-`grist_data` and `syncthing_data` into their volumes, `docker compose up -d`, then `./bin/lab qa`.
+**Restore**: untar a backup, put back `.env`, `.agent.env`, `gate.env`, `gate/` and `site/`, unpack the vault into
+`/data/analysis-lab/vault` and the two data tarballs into `/data/analysis-lab/grist` and `/data/analysis-lab/syncthing`
+(`./vault` and `./backups` are links into `/data/analysis-lab`), then `docker compose up -d` and `./bin/lab qa`.
 
 ## 6. Claude operation
 

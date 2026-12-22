@@ -90,7 +90,9 @@ API key without it leaving the container. Settings:
 - `scripts/backup.sh` must be scheduled nightly in cron:
   `30 2 * * * /home/dev/kirtan/analysis-lab/scripts/backup.sh >> /home/dev/kirtan/analysis-lab/backups/backup.log 2>&1`
 - It archives the vault, `grist_data`, `syncthing_data`, the secret files, `gate/`, `site/`, `bin/`, `scripts/` and docs.
-- Restore: untar, put the files back, load the two volume tarballs into their volumes, `docker compose up -d`.
+- Restore: untar a backup, put back `.env`, `.agent.env`, `gate.env`, `gate/` and `site/`, unpack the vault into
+  `/data/analysis-lab/vault` and the two data tarballs into `/data/analysis-lab/grist` and `/data/analysis-lab/syncthing`
+  (`./vault` and `./backups` are links into `/data/analysis-lab`), then `docker compose up -d` and `./bin/lab qa`.
 
 ### 8. QA
 `./bin/lab qa` (about 60 checks). Fix every FAIL before reporting; a WARN needs a sentence in the report. It covers:
