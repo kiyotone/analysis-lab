@@ -134,7 +134,7 @@ section "Vault"
 check "vault is a git repo" git -C vault rev-parse --git-dir
 [[ -z "$(git -C vault status --porcelain)" ]] && ok "vault has no uncommitted changes" || note "vault has uncommitted changes (lab commit)"
 grep -qx '.git' vault/.stignore && ok ".git is not synced to devices" || bad ".git missing from .stignore"
-c="$(find vault -name '*.sync-conflict-*' -not -path 'vault/.git/*' | wc -l)"
+c="$(find vault/ -name '*.sync-conflict-*' -not -path 'vault/.git/*' | wc -l)"
 (( c == 0 )) && ok "no sync conflicts" || note "$c sync-conflict file(s) to merge"
 check "lab notes / tasks / url" bash -c './bin/lab notes >/dev/null && ./bin/lab tasks >/dev/null && [[ "$(./bin/lab url "Analyses/Lab smoke test.md")" == "'"$B"'/analyses/lab-smoke-test" ]]'
 check "lab status / sync" bash -c './bin/lab status >/dev/null && ./bin/lab sync >/dev/null'

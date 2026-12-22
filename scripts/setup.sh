@@ -28,7 +28,9 @@ EOF
 fi
 
 chmod +x scripts/*.sh bin/lab
-mkdir -p vault backups
+# Data lives on the HDD; ./vault and ./backups are links to it.
+mkdir -p /data/analysis-lab/{vault,backups,grist,syncthing}
+for d in vault backups; do [ -e "$d" ] || ln -s "/data/analysis-lab/$d" "$d"; done
 
 # Docker must start after NetBird, or binding to the 100.x IP fails at boot.
 if [ ! -f /etc/systemd/system/docker.service.d/after-vpn.conf ]; then

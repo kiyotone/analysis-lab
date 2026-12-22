@@ -6,6 +6,7 @@
 #   docker compose ps         status
 #   bash scripts/qa.sh        full health / security check
 
+# Data (vault, Grist, Syncthing, backups) lives on the HDD in /data/analysis-lab; images stay on the SSD.
 name: analysis-lab
 
 x-common: &common
@@ -61,8 +62,14 @@ services:
       - "${BIND_IP}:22000:22000/tcp"    # sync protocol (device-ID authenticated, TLS)
       - "${BIND_IP}:22000:22000/udp"
     volumes:
-      - syncthing_data:/var/syncthing
-      - ./vault:/var/syncthing/vault
+      - type: bind
+        source: /data/analysis-lab/syncthing
+        target: /var/syncthing
+        bind: { create_host_path: false }
+      - type: bind
+        source: /data/analysis-lab/vault
+        target: /var/syncthing/vault
+        bind: { create_host_path: false }
 
   # ---------- Browser view of the vault (read-only website, rebuilt ~10 s after any change) ----------
   site-builder:
@@ -72,7 +79,11 @@ services:
     container_name: lab-site-builder
     mem_limit: 768m
     volumes:
-      - ./vault:/vault:ro
+      - type: bind
+        source: /data/analysis-lab/vault
+        target: /vault
+        read_only: true
+        bind: { create_host_path: false }
       - site_public:/out
 
   site:
@@ -101,7 +112,10 @@ services:
       GRIST_IGNORE_SESSION: "true"
       GRIST_FORCE_LOGIN: "true"
     volumes:
-      - grist_data:/persist
+      - type: bind
+        source: /data/analysis-lab/grist
+        target: /persist
+        bind: { create_host_path: false }
 
   # ---------- Logs ----------
   dozzle:
@@ -115,7 +129,5 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
 
 volumes:
-  syncthing_data:
-  grist_data:
   site_public:
   caddy_data:

@@ -13,11 +13,11 @@ work="backups/tmp-${stamp}"
 mkdir -p "$work"
 
 echo "[$(date)] Archiving vault..."
-tar czf "$work/vault.tar.gz" vault
+tar czf "$work/vault.tar.gz" -C "$(dirname "$(readlink -f vault)")" vault
 
 echo "[$(date)] Archiving app volumes..."
 for vol in grist_data syncthing_data; do
-  docker run --rm -v "analysis-lab_${vol}:/data:ro" -v "$PWD/$work:/out" alpine \
+  docker run --rm -v "/data/analysis-lab/${vol%_data}:/data:ro" -v "$PWD/$work:/out" alpine \
     tar czf "/out/${vol}.tar.gz" -C /data .
 done
 
