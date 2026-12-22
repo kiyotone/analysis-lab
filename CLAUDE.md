@@ -8,7 +8,7 @@ files and APIs; the human reads (and sometimes edits) in Obsidian on laptop + An
 |---|---|---|
 | Vault (Obsidian notes) | `vault/` (git repo, synced by Syncthing) | one note per analysis, Mermaid diagrams, tasks |
 | Website | http://100.90.187.54 | read-only view of the vault (Quartz, "transit map" look), rebuilt ~10 s after any change |
-| Grist | http://100.90.187.54:8484 | datasets, decision matrices with formulas |
+| Grist | http://100.90.187.54:8484 | larger datasets (to be retired; scores go in the note) |
 | Syncthing | http://100.90.187.54:8384 | sync status, device pairing (`lab sync`) |
 | Dozzle | http://100.90.187.54:9999 | container logs |
 
@@ -62,11 +62,6 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 - Prefer Mermaid over images; no draw.io XML.
 
 ## Analysis workflow
-1. **Frame**: `lab new -p "<Project>" "<Title>"`, fill Context, Requirements, Constraints, Open questions.
-2. **Current state**: Mermaid diagram(s).
-3. **Options**: one Mermaid diagram + pros/cons per option.
-4. **Score**: Grist doc named like the note: `Matrix` table (Option + one column per criterion), a formula column
-   for the weighted total (`lab grist add-column ... 'round($Cost*0.5 + $Speed*0.3 + $Risk*0.2, 2)' Numeric`).
-   Put the URL in frontmatter `grist:` and a summary table in the note.
-5. **Decision**: fill the Decision section, set `status: decided` and `decided: YYYY-MM-DD`.
-6. **Tasks**: `- [ ]` items with due dates in the note. Then `lab commit`.
+Use the `analysis` skill (`.claude/skills/analysis/SKILL.md`) for every new or changed analysis, project and decision: it has
+the steps, the note's shape and the quality rules. Scores live in the note as a table whose last column is `Total`.
+Use Grist only when the owner asks for it or a dataset is too big for a table (Grist is to be retired).

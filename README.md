@@ -85,7 +85,7 @@ ports bind to the NetBird IP. If that IP ever changes, update `BIND_IP` in `.env
 
 1. **Frame**: Claude creates `Analyses/<Title>.md` (context, requirements, constraints, open questions).
 2. **Current state and options**: Mermaid diagrams in the note.
-3. **Score**: a Grist doc with the decision matrix and a weighted-total formula; summary table in the note.
+3. **Score**: a table in the note with weighted criteria and a total per option.
 4. **Decision**: written in the note (`status: decided`).
 5. **Tasks**: `- [ ] … 📅 date` items in the note, visible in `Tasks.md`. Tick them off in Obsidian.
 
@@ -121,6 +121,7 @@ replaced files for 14 days in `vault/.stversions`.)
 ## 6. Claude operation
 
 Claude Code runs the lab headless: it edits notes in `vault/` directly and uses Grist through its API.
+- **`.claude/skills/analysis/`**: how Claude runs an analysis (`/analysis <question>`): steps, report layout, quality rules. Edit it to change how reports are written.
 - **`CLAUDE.md`**: the operating guide future Claude sessions load (rules, vault conventions, workflow).
 - **`bin/lab`**: helper CLI: `notes`, `new`, `projects`, `project`, `tasks`, `commit`, `sync`, `grist …`, `url`, `status`, `qa`. Run `./bin/lab help`.
 - **`.agent.env`** (mode 600, gitignored): the Grist API key and base URLs.
