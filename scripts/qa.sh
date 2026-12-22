@@ -145,7 +145,7 @@ qk="$(./bin/lab key new qa-temp --raw)"
 mcp "$qk" "$(call lab_guide '{}')" | head -1 | grep -q 'Which job is it' && ok "connector serves the analysis guide" || bad "analysis guide missing"
 mcp "$qk" "$(call lab_overview '{}')" | head -1 | jq -e '.result.isError == false' >/dev/null && ok "connector reads the vault" || bad "connector can't read the vault"
 [[ "$(mcp "$qk" "$(call lab_read_note '{"path":"Lab/../../../keys/keys.txt"}')" | head -1 | jq -r .result.isError)" == true ]] && ok "connector stays inside the notes" || bad "connector path escape"
-[[ "$(docker exec lab-connector sh -c 'test -w /vault/Analyses && test -w /vault/.git && ! test -w /keys && echo yes' 2>/dev/null)" == yes ]] && ok "connector can save notes, not keys" || bad "connector file permissions"
+[[ "$(docker exec lab-connector sh -c 'test -w /vault/Analyses && test -w /vault/.git && grep -q " /keys [^ ]* ro[, ]" /proc/mounts && echo yes' 2>/dev/null)" == yes ]] && ok "connector can save notes, not keys" || bad "connector file permissions"
 ./bin/lab key revoke qa-temp >/dev/null
 [[ "$(mcp "$qk" "$list" | tail -1)" == 401 ]] && ok "a revoked key stops at once" || bad "revoked key still works"
 
