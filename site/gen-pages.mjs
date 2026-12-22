@@ -1,6 +1,7 @@
 // Runs before every Quartz build. Reads the notes in <content dir> and writes
-//   <data file>   JSON the page frame (LabFrame.tsx) draws from: analyses, stages, tasks, latest decision
-//   index.md, Tasks.md, Analyses/index.md, Lab/index.md   empty pages the frame fills in
+//   <data file>   JSON the page frame (LabFrame.tsx) draws from: analyses, stages, projects, tasks, latest decision
+//   index.md, Tasks.md, Analyses/index.md, Projects/index.md, Lab/index.md   empty pages the frame fills in
+//   Projects/<name>.md   a page for every project that is named in a note but has no note of its own
 //   Diagrams.md   every Mermaid diagram and SVG in the vault, grouped by note
 // Usage: node gen-pages.mjs <content dir> <data file>     LAB_TODAY=YYYY-MM-DD sets "today"
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -10,7 +11,7 @@ const [root, dataFile] = process.argv.slice(2);
 const today = process.env.LAB_TODAY || new Date().toISOString().slice(0, 10);
 const STAGES = ["framing", "options", "decided", "done"];
 const LINES = 8; // line colours --line-0 … --line-7 in custom.scss
-const GENERATED = new Set(["index.md", "Tasks.md", "Diagrams.md", "Analyses/index.md"]);
+const GENERATED = new Set(["index.md", "Tasks.md", "Diagrams.md", "Analyses/index.md", "Projects/index.md"]);
 
 const files = [];
 (function walk(dir) {
@@ -48,13 +49,15 @@ function readNote(file) {
     if (end > 0) {
       for (const l of lines.slice(1, end)) {
         const m = l.match(/^(\w+):\s*(.*?)\s*$/);
-        if (m) meta[m[1]] = m[2].replace(/^(["'])(.*)\1$/, "$2").replace(/\s+#.*$/, "");
+        if (!m) continue;
+        const quoted = m[2].match(/^(["'])(.*)\1$/);
+        meta[m[1]] = quoted ? quoted[2] : m[2].replace(/(^|\s+)#.*$/, "");
       }
       i = end + 1;
     }
   }
   let title = "", heading = "", section = "", fence = null, seenText = false;
-  const tasks = [], diagrams = [], decision = [];
+  const tasks = [], diagrams = [], decision = [], intro = [];
   for (; i < lines.length; i++) {
     const line = lines[i];
     if (fence) {
@@ -88,22 +91,49 @@ function readNote(file) {
         doneOn: (t[2].match(/✅\uFE0F?\s*(\d{4}-\d{2}-\d{2})/u) || [])[1] || "",
       });
     } else if (section === "decision") decision.push(line);
+    else if (!heading) intro.push(line);
   }
-  // first paragraph of the Decision section, without HTML/Obsidian comments
-  const para = decision.join("\n").replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "").trim().split(/\n\s*\n/)[0];
+  // first paragraph as plain text, without HTML/Obsidian comments, quote and list marks
+  const firstPara = (text, max) => {
+    const para = text.join("\n").replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "").trim().split(/\n\s*\n/)[0];
+    return shorten(plain(para.replace(/^\s*(>\s*(\[![^\]]*\][-+]?)?|[-*+]\s+|\d+[.)]\s+)/gm, "")), max);
+  };
   return {
     path, title: title || meta.title || basename(path, ".md"), meta, tasks, diagrams,
-    decision: shorten(plain(para.replace(/^\s*(>\s*(\[![^\]]*\][-+]?)?|[-*+]\s+|\d+[.)]\s+)/gm, "")), 320),
+    decision: firstPara(decision, 320), intro: firstPara(intro, 200), empty: !seenText && !heading,
   };
 }
 
 const notes = files.map(readNote);
 const byAge = (a, b) => a.created.localeCompare(b.created) || a.path.localeCompare(b.path);
 
+// Projects: notes in Projects/, plus every name used in a "project:" line. Names match whatever their case or
+// punctuation; "[[Name]]" and "[[Projects/Name|Name]]" work too.
+const projectKey = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+const projects = new Map();
+for (const n of notes.filter((n) => n.path.startsWith("Projects/"))) {
+  const name = n.title;
+  const project = { path: n.path, name, about: n.intro, written: !n.empty };
+  for (const key of [projectKey(basename(n.path, ".md")), projectKey(name)]) if (!projects.has(key)) projects.set(key, project);
+}
+const stubs = [];
+const projectOf = {};
+for (const n of notes) {
+  const name = (n.meta.project || "").replace(/^\[\[(.*)\]\]$/, "$1").split("|").pop().split("/").pop().trim();
+  const key = projectKey(name);
+  if (!key || n.path.startsWith("Projects/")) continue;
+  if (!projects.has(key)) {
+    const project = { path: `Projects/${key === "index" ? "index-project" : key}.md`, name, about: "", written: false };
+    projects.set(key, project);
+    stubs.push(project);
+  }
+  projectOf[n.path] = projects.get(key).path;
+}
+
 const analyses = notes
   .filter((n) => n.path.startsWith("Analyses/"))
   .map((n) => ({
-    path: n.path, title: n.title, created: day(n.meta.created), decided: day(n.meta.decided), decision: n.decision,
+    path: n.path, title: n.title, project: projectOf[n.path] ?? "", created: day(n.meta.created), decided: day(n.meta.decided), decision: n.decision,
     stage: Math.max(0, STAGES.indexOf((n.meta.status || "").toLowerCase())),
     grist: /^https?:\/\//.test(n.meta.grist || "") ? n.meta.grist : "",
     open: n.tasks.filter((t) => !t.done).length,
@@ -116,6 +146,8 @@ const all = notes.flatMap((n) => n.tasks);
 const data = {
   today,
   analyses: analyses.reverse(),
+  projects: [...new Set(projects.values())].sort((a, b) => a.name.localeCompare(b.name)),
+  projectOf,
   titles: Object.fromEntries(notes.map((n) => [n.path, n.path === "Home.md" ? "Home note (Obsidian)" : n.title])),
   open: all.filter((t) => !t.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999")),
   done: all.filter((t) => t.done).sort((a, b) => (b.doneOn || b.due).localeCompare(a.doneOn || a.due)),
@@ -128,11 +160,13 @@ writeFileSync(dataFile, JSON.stringify(data));
 
 const page = (path, title, body = "") => {
   mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), `---\ntitle: ${title}\n---\n${body}`);
+  writeFileSync(join(root, path), `---\ntitle: ${JSON.stringify(title)}\n---\n${body}`);
 };
 page("index.md", "Analysis Lab");
 page("Tasks.md", "Plans & tasks");
 page("Analyses/index.md", "Analyses");
+page("Projects/index.md", "Projects");
+for (const p of stubs) page(p.path, p.name);
 if (!existsSync(join(root, "Lab/index.md"))) page("Lab/index.md", "Lab notes");
 
 const rank = new Map(data.analyses.map((a, n) => [a.path, n]));

@@ -6,9 +6,11 @@ import type { ComponentChildren } from "preact"
 import { PageFrame, PageFrameProps } from "./types"
 
 type Task = { text: string; done: boolean; note: string; due: string; doneOn: string }
+type Project = { path: string; name: string; about: string; written: boolean }
 type Analysis = {
   path: string
   title: string
+  project: string
   created: string
   decided: string
   decision: string
@@ -21,6 +23,8 @@ type Analysis = {
 type LabData = {
   today: string
   analyses: Analysis[]
+  projects: Project[]
+  projectOf: Record<string, string>
   titles: Record<string, string>
   open: Task[]
   done: Task[]
@@ -30,6 +34,7 @@ type LabData = {
 const STAGES = ["Framing", "Options", "Decided", "Done"]
 const NAV = [
   { href: "/", label: "Home", match: /^index$/ },
+  { href: "/projects/", label: "Projects", match: /^projects\// },
   { href: "/analyses/", label: "Analyses", match: /^analyses\// },
   { href: "/tasks", label: "Plans & tasks", match: /^tasks$/ },
   { href: "/diagrams", label: "Diagrams", match: /^diagrams$/ },
@@ -52,6 +57,8 @@ const shortDate = (iso: string) =>
   Math.abs(dayNumber(iso) - dayNumber(lab().today)) > 180 ? longDate(iso) : longDate(iso).slice(0, -5)
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 const lineColor = (a?: Analysis) => `--line: var(--line-${a ? a.line : "none"})`
+
+const projectName = (path: string) => lab().projects.find((p) => p.path === path)?.name ?? ""
 
 // ---------------------------------------------------------------- hast helpers
 type Hast = {
@@ -185,7 +192,8 @@ const Card = ({ title, id, more, children }: { title: string; id: string; more?:
   </section>
 )
 
-const TransitMap = ({ items, url, detail }: { items: Analysis[]; url: (p: string) => string; detail?: boolean }) => (
+type MapProps = { items: Analysis[]; url: (p: string) => string; detail?: boolean; withProject?: boolean }
+const TransitMap = ({ items, url, detail, withProject }: MapProps) => (
   <div class="lab-map">
     <div class="lab-map-head" aria-hidden="true">
       {STAGES.map((s) => (
@@ -198,6 +206,7 @@ const TransitMap = ({ items, url, detail }: { items: Analysis[]; url: (p: string
           <div class="lab-row-name">
             <a href={url(a.path)}>{a.title}</a>
             <span class="lab-sr">, stage: {STAGES[a.stage]}</span>
+            {withProject && a.project && <small>{projectName(a.project)}</small>}
             {detail && (
               <small>
                 {[a.created && `Started ${shortDate(a.created)}`, a.open && plural(a.open, "open task")]
@@ -255,7 +264,7 @@ const Home = ({ url }: { url: (p: string) => string }) => {
         more={<p>Each analysis is a line. The big stop is where it is now.</p>}
       >
         {items.length ? (
-          <TransitMap items={items} url={url} />
+          <TransitMap items={items} url={url} withProject />
         ) : (
           <p class="lab-empty">No analyses yet. Ask Claude to start one.</p>
         )}
@@ -307,8 +316,101 @@ const Tasks = ({ url }: { url: (p: string) => string }) => {
   )
 }
 
+// one card per project, then the analyses that have none
+const Analyses = ({ url }: { url: (p: string) => string }) => {
+  const { analyses, projects } = lab()
+  const groups = projects
+    .map((p) => ({ title: p.name, path: p.path, items: analyses.filter((a) => a.project === p.path) }))
+    .concat({ title: projects.length ? "No project" : "All analyses", path: "", items: analyses.filter((a) => !a.project) })
+    .filter((g) => g.items.length)
+  if (!groups.length) return <p class="lab-card lab-empty">No analyses yet. Ask Claude to start one.</p>
+  return (
+    <>
+      {groups.map((g, n) => (
+        <Card title={g.title} id={`group-${n}`} more={g.path && <a href={url(g.path)}>Open project</a>}>
+          <TransitMap items={g.items} url={url} detail />
+        </Card>
+      ))}
+    </>
+  )
+}
+
+const Projects = ({ url }: { url: (p: string) => string }) => {
+  const { analyses, projects, projectOf, open, today } = lab()
+  if (!projects.length)
+    return <p class="lab-card lab-empty">No projects yet. Ask Claude to create one, or to put an analysis in a project.</p>
+  return (
+    <ul class="lab-projects">
+      {projects.map((p) => {
+        const items = analyses.filter((a) => a.project === p.path)
+        const active = items.filter((a) => a.stage < 3).length
+        const tasks = open.filter((t) => t.note === p.path || projectOf[t.note] === p.path)
+        const late = tasks.filter((t) => t.due && t.due < today).length
+        return (
+          <li class="lab-card">
+            <h2>
+              <a href={url(p.path)}>{p.name}</a>
+            </h2>
+            {p.about && <p>{p.about}</p>}
+            <p class="lab-counts">
+              {items.length ? `${items.length === 1 ? "1 analysis" : `${items.length} analyses`}, ${active} in progress` : "No analyses yet"}
+              {tasks.length > 0 && ` · ${plural(tasks.length, "open task")}`}
+              {late > 0 && <b class="lab-late"> · {late} overdue</b>}
+            </p>
+            {items.length > 0 && (
+              <ul>
+                {items.slice(0, 5).map((a) => (
+                  <li style={lineColor(a)}>
+                    <span class="lab-dot" aria-hidden="true" />
+                    <a href={url(a.path)}>{a.title}</a>
+                    <small>{STAGES[a.stage]}</small>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const ProjectPage = ({ project, url }: { project: Project; url: (p: string) => string }) => {
+  const { analyses, projectOf, open, titles } = lab()
+  const items = analyses.filter((a) => a.project === project.path)
+  const tasks = open.filter((t) => t.note === project.path || projectOf[t.note] === project.path)
+  const notes = Object.keys(projectOf).filter((p) => projectOf[p] === project.path && !p.startsWith("Analyses/"))
+  return (
+    <>
+      <Card title="Analyses" id="analyses">
+        {items.length ? (
+          <TransitMap items={items} url={url} detail />
+        ) : (
+          <p class="lab-empty">No analyses in this project yet.</p>
+        )}
+      </Card>
+      {tasks.length > 0 && (
+        <Card title="Tasks" id="tasks">
+          <TaskList items={tasks} url={url} />
+        </Card>
+      )}
+      {notes.length > 0 && (
+        <Card title="Notes" id="notes">
+          <ul class="lab-links">
+            {notes.map((p) => (
+              <li>
+                <a href={url(p)}>{titles[p]}</a>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
+  )
+}
+
 const LabNotes = ({ url }: { url: (p: string) => string }) => {
-  const paths = Object.keys(lab().titles).filter((p) => !p.startsWith("Analyses/") && p !== "Lab/index.md")
+  const paths = Object.keys(lab().titles).filter((p) => !/^(Analyses|Projects)\//.test(p) && p !== "Lab/index.md")
   const list = (items: string[]) => (
     <ul class="lab-links">
       {items.map((p) => (
@@ -358,24 +460,25 @@ export const DefaultFrame: PageFrame = {
     const url = (path: string) => "/" + (slugs.get(path) ?? "").replace(/(^|\/)index$/, "$1")
     const path = (fileData.relativePath ?? "") as string
     const analysis = data.analyses.find((a) => a.path === path)
-    const title = data.titles[path] ?? fileData.frontmatter?.title ?? "Analysis Lab"
+    const project = data.projects.find((p) => p.path === path)
+    const title = project?.name ?? data.titles[path] ?? fileData.frontmatter?.title ?? "Analysis Lab"
     const host = (cfg.baseUrl ?? "").split("/")[0]
 
     const generated: Record<string, any> = {
       index: <Home url={url} />,
       tasks: <Tasks url={url} />,
-      "analyses/index": (
-        <Card title="All analyses" id="all">
-          {data.analyses.length ? (
-            <TransitMap items={data.analyses} url={url} detail />
-          ) : (
-            <p class="lab-empty">No analyses yet. Ask Claude to start one.</p>
-          )}
-        </Card>
-      ),
+      "analyses/index": <Analyses url={url} />,
+      "projects/index": <Projects url={url} />,
       "lab/index": <LabNotes url={url} />,
     }
-    const own = generated[slug]
+    const own = project ? (
+      <>
+        {project.written && <Content {...componentData} tree={cards(componentData.tree, data.today)} />}
+        <ProjectPage project={project} url={url} />
+      </>
+    ) : (
+      generated[slug]
+    )
     const isNote = !own && slug !== "404" && !slug.startsWith("tags/")
     const body = isNote ? { ...componentData, tree: cards(componentData.tree, data.today) } : componentData
 
@@ -411,6 +514,12 @@ export const DefaultFrame: PageFrame = {
               {analysis && (
                 <p class="lab-crumb">
                   <a href="/analyses/">Analyses</a>
+                  {analysis.project && (
+                    <>
+                      {" · "}
+                      <a href={url(analysis.project)}>{projectName(analysis.project)}</a>
+                    </>
+                  )}
                   {analysis.created && ` · started ${longDate(analysis.created)}`}
                   {analysis.open > 0 && ` · ${plural(analysis.open, "open task")}`}
                   {analysis.grist && (
@@ -419,6 +528,11 @@ export const DefaultFrame: PageFrame = {
                       <a href={analysis.grist}>Scores in Grist</a>
                     </>
                   )}
+                </p>
+              )}
+              {project && (
+                <p class="lab-crumb">
+                  <a href="/projects/">Projects</a>
                 </p>
               )}
               <h1 class={analysis ? "lab-title lab-lined" : "lab-title"}>{title}</h1>

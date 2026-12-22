@@ -31,6 +31,11 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 - Analyses in `vault/Analyses/<Title>.md`, created with `lab new "<Title>"` (from `Templates/Analysis.md`).
   Frontmatter: `status` (framing|options|decided|done), `created`, `decided` (date, add it with the decision),
   `grist` (doc URL). The website draws each analysis as a line and puts its big stop at `status`.
+- Projects: every analysis belongs to one if it can. `lab projects` lists them; use the existing name, don't invent a
+  near-duplicate. `lab new -p "<Project>" "<Title>"` starts an analysis in a project, `lab project set "<Project>" <note>`
+  moves one (it writes `project: "<Project>"` in the frontmatter; notes outside `Analyses/` can have it too), and
+  `lab project new "<Project>" "<one-sentence description>"` creates `Projects/<Project>.md`, shown on its page.
+  If it isn't clear which project the work belongs to, ask.
 - The website reads the note's shape: one card per `##` section; each `###` under `## Options` becomes an option card;
   a score table whose last column is `Total` gets its best row marked, and the option of the same name says "Leading".
   The first paragraph under `## Decision` is the home page's "Latest decision", so make it say the decision.
@@ -45,10 +50,11 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 - **After every change: `lab commit "<what changed>"`.** Files named `*.sync-conflict-*` mean the human and
   Claude edited at once: merge by hand, delete the conflict copy, commit.
 - Finish every task by listing the notes changed as website URLs (`lab url "Analyses/<Title>.md"`) and any Grist URLs.
-- The website's home, `/analyses/`, `/tasks`, `/diagrams` and `/lab/` pages are generated (`site/gen-pages.mjs`, drawn by
+- The website's home, `/projects/`, `/analyses/`, `/tasks`, `/diagrams` and `/lab/` pages are generated (`site/gen-pages.mjs`, drawn by
   `site/LabFrame.tsx`, styled in `site/custom.scss`); the vault's `Home.md` and `Tasks.md` are for Obsidian only. Don't
   create a `Diagrams.md` at the top of the vault: the website replaces it.
-- After changing anything in `site/`: `docker compose up -d --build site-builder`, then `lab qa`.
+- After changing anything in `site/`: `docker compose build site-builder && docker compose up -d --force-recreate
+  site-builder site`, then `lab qa` and `docker builder prune -f` (small disk).
 
 ## Token thrift
 - Edit notes in place with small edits; don't rewrite whole files. Read only the section you need.
@@ -56,7 +62,7 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 - Prefer Mermaid over images; no draw.io XML.
 
 ## Analysis workflow
-1. **Frame**: `lab new`, fill Context, Requirements, Constraints, Open questions.
+1. **Frame**: `lab new -p "<Project>" "<Title>"`, fill Context, Requirements, Constraints, Open questions.
 2. **Current state**: Mermaid diagram(s).
 3. **Options**: one Mermaid diagram + pros/cons per option.
 4. **Score**: Grist doc named like the note: `Matrix` table (Option + one column per criterion), a formula column

@@ -610,6 +610,58 @@ details.lab-card summary {
   }
 }
 
+.lab-projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  h2 {
+    margin-bottom: 0.5rem;
+    a {
+      color: inherit;
+      &:hover {
+        color: var(--secondary);
+        text-decoration: underline;
+      }
+    }
+  }
+  p {
+    margin: 0 0 0.5rem;
+    line-height: 1.5;
+  }
+  .lab-counts {
+    font-size: 0.95rem;
+    color: var(--gray);
+  }
+  ul {
+    margin: 1rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  ul li {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--lab-rule);
+    a {
+      font-weight: 400;
+      color: var(--darkgray);
+      &:hover {
+        color: var(--secondary);
+        text-decoration: underline;
+      }
+    }
+    small {
+      font-size: 0.85rem;
+      color: var(--gray);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- inside a note
 .lab-options {
   display: grid;

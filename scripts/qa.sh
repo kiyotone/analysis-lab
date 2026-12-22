@@ -110,9 +110,10 @@ opts="$(curl -s -b "$JAR" "$B:8384/rest/config/options" | jq -c '[.globalAnnounc
 [[ "$(code -b "$JAR" "$B:9999/")" == 200 ]] && ok "Dozzle via login" || bad "Dozzle"
 home="$(curl -s -b "$JAR" "$B/")"
 grep -q 'id="in-progress"' <<<"$home" && ok "website front page shows work in progress" || bad "website front page"
-for p in analyses/ tasks diagrams lab/; do
+for p in projects/ analyses/ tasks diagrams lab/; do
   [[ "$(code -b "$JAR" "$B/$p")" == 200 ]] && ok "website page /$p" || bad "website page /$p"
 done
+curl -s -o /dev/null -D - -b "$JAR" "$B/tasks" | grep -qi '^cache-control: no-cache' && ok "browsers check for newer pages" || bad "pages can be stale after an update (no Cache-Control)"
 [[ "$(code -b "$JAR" "$B/static/fonts/fira-sans-latin-400-normal.woff2")" == 200 ]] && ok "reading font served locally" || bad "reading font missing"
 page="$(curl -s -b "$JAR" "$B/analyses/lab-smoke-test")"
 grep -q 'class="mermaid"' <<<"$page" && ok "website renders Mermaid blocks" || note "no Mermaid on smoke-test page (deleted?)"

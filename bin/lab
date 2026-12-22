@@ -124,13 +124,59 @@ notes_cmd() { # list notes (path relative to vault), optional case-insensitive f
     { if [[ -n "${1:-}" ]]; then grep -i -- "$1" || true; else cat; fi; } | sort -r
 }
 
-new_cmd() { # new analysis note from the template
-  [[ $# -ge 1 ]] || die "usage: lab new <title>"
+check_name() { [[ -n "$1" && "$1" != */* && "$1" != *'"'* && "$1" != *\\* && "$1" != .* ]] || die "bad name: '$1' (no / \\ \" or leading dot)"; }
+
+new_cmd() { # new analysis note from the template, optionally in a project
+  local project=""
+  if [[ "${1:-}" == -p ]]; then project="${2:-}"; check_name "$project"; shift 2; fi
+  [[ $# -ge 1 ]] || die "usage: lab new [-p <project>] <title>"
   [[ "$1" != */* ]] || die "title must not contain /"
   local f="$VAULT/Analyses/$1.md"
   [[ -e "$f" ]] && die "exists: Analyses/$1.md"
   sed -e "s/{{title}}/$(printf '%s' "$1" | sed 's/[&/\]/\\&/g')/" -e "s/{{date}}/$(date +%F)/" "$VAULT/Templates/Analysis.md" > "$f"
+  [[ -z "$project" ]] || set_project "$f" "$project"
   echo "Analyses/$1.md"
+}
+
+set_project() { # <file> <project>: write the project: line into the note's frontmatter
+  local tmp; tmp="$(mktemp)"
+  P="$2" awk '
+    BEGIN { line = "project: \"" ENVIRON["P"] "\"" }
+    NR == 1 && !/^---[ \r]*$/ { print "---"; print line; print "---"; print; body = 1; next }
+    NR == 1 { print; print line; next }
+    !body && /^---[ \r]*$/ { body = 1 }
+    !body && /^project:/ { next }
+    { print }' "$1" > "$tmp" && cat "$tmp" > "$1"
+  rm -f "$tmp"
+}
+
+project_cmd() { # create a project, or put an existing note in one
+  local usage='usage: lab project new <name> [about]  |  lab project set <project> <note path>'
+  case "${1:-}" in
+    new)
+      [[ $# -ge 2 ]] || die "$usage"
+      check_name "$2"
+      local f="$VAULT/Projects/$2.md"
+      [[ -e "$f" ]] && die "exists: Projects/$2.md"
+      mkdir -p "$VAULT/Projects"
+      printf -- '---\ncreated: %s\n---\n# %s\n\n%s\n' "$(date +%F)" "$2" "${3:-}" > "$f"
+      echo "Projects/$2.md" ;;
+    set)
+      [[ $# -eq 3 ]] || die "$usage"
+      check_name "$2"
+      local n="${3#vault/}"
+      [[ -f "$VAULT/$n" ]] || die "no note '$n' (see: lab notes)"
+      set_project "$VAULT/$n" "$2"
+      echo "$n -> $2" ;;
+    *) die "$usage" ;;
+  esac
+}
+
+projects_cmd() { # projects: number of notes, name
+  ( cd "$VAULT" && { find Projects -maxdepth 1 -name '*.md' -printf '0\t%f\n' 2>/dev/null | sed 's/\.md$//' || true
+      find . -name '*.md' -not -path './.*' -not -path './Templates/*' -exec \
+        awk 'FNR == 1 { fm = /^---/; next } fm && /^---/ { fm = 0 } fm && sub(/^project:[ \t]*/, "") { gsub(/["\r]|\[\[|\]\]/, ""); if ($0 != "") print "1\t" $0 }' {} +
+    } ) | awk -F'\t' '{ k = tolower($2); if (!(k in name)) name[k] = $2; n[k] += $1 } END { for (k in n) print n[k] "\t" name[k] }' | sort -k2
 }
 
 tasks_cmd() { # open tasks across the vault: file, due, text   (--all includes done)
@@ -197,7 +243,10 @@ lab: run the solo Analysis Lab. Prints paths, ids and URLs only.
 
 Vault (Obsidian notes in $VAULT; edit .md files directly)
   lab notes [filter]                     notes: modified date, path
-  lab new <title>                        Analyses/<title>.md from Templates/Analysis.md
+  lab new [-p <project>] <title>         Analyses/<title>.md from Templates/Analysis.md
+  lab projects                           projects: number of notes, name
+  lab project new <name> [about]         Projects/<name>.md
+  lab project set <project> <note path>  put an existing note in a project
   lab tasks [--all]                      open tasks: due, file, text  (- [ ] ... 📅 YYYY-MM-DD)
   lab commit <message>                   git add + commit in the vault (do this after every change)
 
@@ -226,6 +275,8 @@ cmd="${1:-help}"; shift || true
 case "$cmd" in
   notes) notes_cmd "$@" ;;
   new) new_cmd "$@" ;;
+  projects) projects_cmd ;;
+  project) project_cmd "$@" ;;
   tasks) tasks_cmd "$@" ;;
   commit) commit_cmd "$@" ;;
   sync) sync_cmd "$@" ;;
