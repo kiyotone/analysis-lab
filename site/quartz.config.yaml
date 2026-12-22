@@ -20,30 +20,30 @@ configuration:
     fontOrigin: local
     cdnCaching: false
     typography:
-      header: system-ui
-      body: system-ui
+      header: Fira Sans
+      body: Fira Sans
       code: ui-monospace
     colors:
       lightMode:
-        light: "#faf8f8"
-        lightgray: "#e5e5e5"
-        gray: "#6b6b6b"
-        darkgray: "#4e4e4e"
-        dark: "#2b2b2b"
-        secondary: "#284b63"
-        tertiary: "#4f6d66"
-        highlight: rgba(143, 159, 169, 0.15)
-        textHighlight: "#fff23688"
+        light: "#eef1f6"
+        lightgray: "#dce2ec"
+        gray: "#4a5672"
+        darkgray: "#26324d"
+        dark: "#14213d"
+        secondary: "#1d4ed8"
+        tertiary: "#14213d"
+        highlight: rgba(29, 78, 216, 0.08)
+        textHighlight: "#ffe08a"
       darkMode:
-        light: "#161618"
-        lightgray: "#393639"
-        gray: "#8a8a8a"
-        darkgray: "#d4d4d4"
-        dark: "#ebebec"
-        secondary: "#7b97aa"
-        tertiary: "#84a59d"
-        highlight: rgba(143, 159, 169, 0.15)
-        textHighlight: "#b3aa0288"
+        light: "#0f1729"
+        lightgray: "#2f3d5e"
+        gray: "#a3afc7"
+        darkgray: "#dbe2ef"
+        dark: "#ffffff"
+        secondary: "#8fb1ff"
+        tertiary: "#ffffff"
+        highlight: rgba(143, 177, 255, 0.12)
+        textHighlight: "#7a5c00"
   links:
     markdownLinkResolution: shortest
   contentIndex:
@@ -79,8 +79,8 @@ plugins:
     enabled: true
     order: 50
     layout:
-      position: right
-      priority: 30
+      position: left
+      priority: 10
   - source: "@quartz-community/description"
     enabled: true
     order: 70
@@ -129,35 +129,32 @@ plugins:
   - source: "@quartz-community/tag-page"
     enabled: true
   - source: "@quartz-community/explorer"
-    enabled: true
+    enabled: false
     layout:
       position: left
       priority: 50
   - source: "@quartz-community/graph"
-    enabled: true
+    enabled: false
     layout:
       position: right
       priority: 10
   - source: "@quartz-community/search"
     enabled: true
     layout:
-      position: left
+      position: header
       priority: 20
-      group: toolbar
-      groupOptions:
-        grow: true
   - source: "@quartz-community/backlinks"
     enabled: true
     layout:
-      position: right
+      position: left
       priority: 50
   - source: "@quartz-community/article-title"
-    enabled: true
+    enabled: false
     layout:
       position: beforeBody
       priority: 10
   - source: "@quartz-community/content-meta"
-    enabled: true
+    enabled: false
     layout:
       position: beforeBody
       priority: 20
@@ -167,24 +164,23 @@ plugins:
       position: beforeBody
       priority: 30
   - source: "@quartz-community/page-title"
-    enabled: true
+    enabled: false
     layout:
       position: left
       priority: 10
   - source: "@quartz-community/darkmode"
     enabled: true
     layout:
-      position: left
+      position: header
       priority: 30
-      group: toolbar
   - source: "@quartz-community/reader-mode"
-    enabled: true
+    enabled: false
     layout:
       position: left
       priority: 35
       group: toolbar
   - source: "@quartz-community/breadcrumbs"
-    enabled: true
+    enabled: false
     layout:
       position: beforeBody
       priority: 5
@@ -198,7 +194,7 @@ plugins:
       position: afterBody
       priority: 10
   - source: "@quartz-community/footer"
-    enabled: true
+    enabled: false
     options:
       links:
         GitHub: https://github.com/jackyzha0/quartz
@@ -209,7 +205,7 @@ plugins:
   - source: "@quartz-community/recent-notes"
     enabled: false
   - source: "@quartz-community/spacer"
-    enabled: true
+    enabled: false
     options: {}
     order: 25
     layout:
@@ -253,28 +249,11 @@ plugins:
       position: afterBody
       priority: 50
       display: all
+# Where things sit on the page is decided in LabFrame.tsx: header -> top bar, left -> beside a note.
 layout:
-  groups:
-    toolbar:
-      priority: 35
-      direction: row
-      gap: 0.5rem
   byPageType:
     "404":
       positions:
         beforeBody: []
         left: []
         right: []
-    content: {}
-    folder:
-      exclude:
-        - reader-mode
-      positions:
-        right: []
-    tag:
-      exclude:
-        - reader-mode
-      positions:
-        right: []
-    canvas: {}
-    bases: {}

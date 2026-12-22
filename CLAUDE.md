@@ -7,7 +7,7 @@ files and APIs; the human reads (and sometimes edits) in Obsidian on laptop + An
 | What | Where | Use |
 |---|---|---|
 | Vault (Obsidian notes) | `vault/` (git repo, synced by Syncthing) | one note per analysis, Mermaid diagrams, tasks |
-| Website | http://100.90.187.54 | read-only view of the vault (Quartz), rebuilt ~10 s after any change |
+| Website | http://100.90.187.54 | read-only view of the vault (Quartz, "transit map" look), rebuilt ~10 s after any change |
 | Grist | http://100.90.187.54:8484 | datasets, decision matrices with formulas |
 | Syncthing | http://100.90.187.54:8384 | sync status, device pairing (`lab sync`) |
 | Dozzle | http://100.90.187.54:9999 | container logs |
@@ -29,7 +29,11 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 
 ## Vault conventions (Obsidian-flavoured Markdown)
 - Analyses in `vault/Analyses/<Title>.md`, created with `lab new "<Title>"` (from `Templates/Analysis.md`).
-  Frontmatter: `status` (framing|options|decided|done), `created`, `grist` (doc URL).
+  Frontmatter: `status` (framing|options|decided|done), `created`, `decided` (date, add it with the decision),
+  `grist` (doc URL). The website draws each analysis as a line and puts its big stop at `status`.
+- The website reads the note's shape: one card per `##` section; each `###` under `## Options` becomes an option card;
+  a score table whose last column is `Total` gets its best row marked, and the option of the same name says "Leading".
+  The first paragraph under `## Decision` is the home page's "Latest decision", so make it say the decision.
 - Link notes with `[[Note title]]`; add each new analysis to the list in `Home.md`.
 - Diagrams: ```` ```mermaid ```` blocks: `flowchart`, `sequenceDiagram`, `erDiagram`, C4 as `flowchart` + `subgraph`.
   Data models as `erDiagram`; processes as `stateDiagram-v2`/`sequenceDiagram`. The site ignores Mermaid `animate`:
@@ -41,7 +45,10 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 - **After every change: `lab commit "<what changed>"`.** Files named `*.sync-conflict-*` mean the human and
   Claude edited at once: merge by hand, delete the conflict copy, commit.
 - Finish every task by listing the notes changed as website URLs (`lab url "Analyses/<Title>.md"`) and any Grist URLs.
-- The website's `/tasks` page is generated from the `- [ ]` lines; the vault's `Tasks.md` is for Obsidian only.
+- The website's home, `/analyses/`, `/tasks`, `/diagrams` and `/lab/` pages are generated (`site/gen-pages.mjs`, drawn by
+  `site/LabFrame.tsx`, styled in `site/custom.scss`); the vault's `Home.md` and `Tasks.md` are for Obsidian only. Don't
+  create a `Diagrams.md` at the top of the vault: the website replaces it.
+- After changing anything in `site/`: `docker compose up -d --build site-builder`, then `lab qa`.
 
 ## Token thrift
 - Edit notes in place with small edits; don't rewrite whole files. Read only the section you need.
@@ -55,5 +62,5 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 4. **Score**: Grist doc named like the note: `Matrix` table (Option + one column per criterion), a formula column
    for the weighted total (`lab grist add-column ... 'round($Cost*0.5 + $Speed*0.3 + $Risk*0.2, 2)' Numeric`).
    Put the URL in frontmatter `grist:` and a summary table in the note.
-5. **Decision**: fill the Decision section, set `status: decided`.
+5. **Decision**: fill the Decision section, set `status: decided` and `decided: YYYY-MM-DD`.
 6. **Tasks**: `- [ ]` items with due dates in the note. Then `lab commit`.

@@ -1,29 +1,899 @@
 @use "./variables.scss" as *;
 
-// Analysis Lab overrides (copied over Quartz's quartz/styles/custom.scss by site/Dockerfile).
+// Analysis Lab look, "transit map". Copied over Quartz's quartz/styles/custom.scss by site/Dockerfile.
+// The markup is in LabFrame.tsx; the page, text and link colours are the theme in quartz.config.yaml.
 
-// Diagrams: draw labels in the reading font, not the code font (narrower, so boxes fit their text).
+// ---------------------------------------------------------------- fonts (served from quartz/static/fonts)
+$latin: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215";
+$latin-ext: "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F";
+@each $weight in (400, 500, 600, 700) {
+  @each $set, $range in ("latin-ext": $latin-ext, "latin": $latin) {
+    @font-face {
+      font-family: "Fira Sans";
+      font-weight: $weight;
+      font-display: swap;
+      src: url("/static/fonts/fira-sans-#{$set}-#{$weight}-normal.woff2") format("woff2");
+      unicode-range: #{$range};
+    }
+  }
+}
+
+// ---------------------------------------------------------------- colours
+:root {
+  --lab-card: #ffffff;
+  --lab-soft: #f3f5f9;
+  --lab-rule: #dce2ec;
+  --lab-bar: #14213d;
+  --lab-bar-field: #24345a;
+  --lab-bar-text: #c9d2e3;
+  --lab-signal: #e9a100;
+  --lab-ahead: #8d97aa;
+  --lab-late: #b42318;
+  --lab-late-bg: #fdecec;
+  --lab-shadow: 0 1px 2px #14213d14, 0 8px 24px -16px #14213d33;
+
+  --line-0: #d62828;
+  --line-1: #1d4ed8;
+  --line-2: #c98a00;
+  --line-3: #2a9d5c;
+  --line-4: #7b3fa0;
+  --line-5: #0e7c86;
+  --line-6: #c2257a;
+  --line-7: #8a5a2b;
+  --line-none: #6b7589;
+}
+:root[saved-theme="dark"] {
+  --lab-card: #18223a;
+  --lab-soft: #202c48;
+  --lab-rule: #2f3d5e;
+  --lab-bar: #0a1020;
+  --lab-bar-field: #1d2944;
+  --lab-ahead: #7583a0;
+  --lab-late: #ff9a8f;
+  --lab-late-bg: #43222b;
+  --lab-shadow: none;
+
+  --line-0: #f25f5c;
+  --line-1: #6f9bff;
+  --line-2: #f2b632;
+  --line-3: #4cc283;
+  --line-4: #b583d8;
+  --line-5: #3db8c4;
+  --line-6: #ee6fae;
+  --line-7: #c99561;
+  --line-none: #93a0ba;
+}
+
+// ---------------------------------------------------------------- page shell
+.page[data-frame="default"] {
+  max-width: none;
+  margin: 0;
+
+  > #quartz-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: 100vh;
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .center {
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+  }
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible {
+    outline: 3px solid var(--secondary);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+.lab-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.lab-skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.75rem 1rem;
+  background: var(--lab-card);
+  &:focus {
+    top: 0.75rem;
+  }
+}
+.lab-late {
+  color: var(--lab-late);
+}
+.lab-empty {
+  margin: 0;
+  color: var(--gray);
+}
+
+// ---------------------------------------------------------------- top bar
+.page header.lab-bar {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  min-height: 72px;
+  margin: 0;
+  padding: 0 3rem;
+  background: var(--lab-bar);
+
+  a {
+    color: var(--lab-bar-text);
+    font-weight: 400;
+    &:hover {
+      color: #fff;
+    }
+    &:focus-visible {
+      outline-color: var(--lab-signal);
+      outline-offset: -4px;
+    }
+  }
+  .lab-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 20px;
+    font-weight: 700;
+    white-space: nowrap;
+    color: #fff;
+    > span {
+      width: 22px;
+      height: 22px;
+      box-sizing: border-box;
+      border: 6px solid var(--lab-signal);
+      border-radius: 50%;
+      background: #fff;
+    }
+  }
+  nav {
+    display: flex;
+    gap: 4px;
+    a {
+      padding: 24px 14px 20px;
+      border-bottom: 4px solid transparent;
+      white-space: nowrap;
+    }
+    a[aria-current] {
+      color: #fff;
+      font-weight: 600;
+      border-color: var(--lab-signal);
+    }
+  }
+  .lab-tools {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .search {
+    flex: 0 1 280px;
+    max-width: none;
+  }
+  .search > .search-button {
+    width: 100%;
+    height: 44px;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 22px;
+    background: var(--lab-bar-field);
+    p {
+      color: var(--lab-bar-text);
+    }
+    svg,
+    svg * {
+      stroke: var(--lab-bar-text);
+    }
+  }
+  .darkmode {
+    width: 44px;
+    height: 44px;
+    svg {
+      left: 12px;
+      top: 12px;
+      fill: var(--lab-bar-text);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- masthead
+.lab-masthead {
+  background: var(--lab-card);
+  border-bottom: 1px solid var(--lab-rule);
+  > div {
+    max-width: 1340px;
+    margin: 0 auto;
+    padding: 2rem 3rem 1.75rem;
+    box-sizing: border-box;
+  }
+}
+.lab-crumb {
+  margin: 0 0 1.25rem;
+  font-size: 0.9rem;
+  color: var(--gray);
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.lab-title {
+  margin: 0;
+  font-size: clamp(1.75rem, 1.1rem + 2.2vw, 2.75rem);
+  line-height: 1.12;
+  color: var(--dark);
+  text-wrap: balance;
+  &.lab-lined {
+    position: relative;
+    padding-left: 36px;
+    &::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.04em;
+      bottom: 0.04em;
+      width: 20px;
+      border-radius: 6px;
+      background: var(--line);
+    }
+  }
+}
+.lab-stages {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  max-width: 760px;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+
+  li {
+    position: relative;
+    padding-top: 44px;
+    text-align: center;
+    color: var(--gray);
+  }
+  // the track from the previous stop to this one
+  li + li::before {
+    content: "";
+    position: absolute;
+    top: 14px;
+    left: -50%;
+    width: 100%;
+    height: 8px;
+    background: var(--line);
+  }
+  li.ahead::before {
+    top: 17px;
+    height: 0;
+    background: none;
+    border-top: 2px dashed var(--lab-ahead);
+  }
+  i {
+    position: absolute;
+    z-index: 1;
+    left: 50%;
+    top: 18px;
+    width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    transform: translate(-50%, -50%);
+    border: 6px solid var(--line);
+    border-radius: 50%;
+    background: var(--lab-card);
+  }
+  .ahead i {
+    border: 2px solid var(--lab-ahead);
+  }
+  .now {
+    color: var(--dark);
+    font-weight: 700;
+    white-space: nowrap;
+    i {
+      width: 36px;
+      height: 36px;
+      border-width: 10px;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- layout and cards
+.lab-page {
+  flex: 1;
+  width: 100%;
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 2rem 3rem 4rem;
+  box-sizing: border-box;
+}
+.lab-with-aside {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 960px);
+  gap: 2rem;
+  align-items: start;
+}
+.page .center,
+.page .center article,
+.page .center article > .markdown-preview-view {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.lab-card {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 1.75rem 2.25rem;
+  border-radius: 16px;
+  background: var(--lab-card);
+  box-shadow: var(--lab-shadow);
+  // a heading scrolled to from the contents list keeps some air above it
+  h2,
+  h3 {
+    scroll-margin-top: 1.5rem;
+  }
+  h2 {
+    margin: 0 0 1rem;
+    font-size: 1.5rem;
+    color: var(--dark);
+  }
+  h3 {
+    margin: 1.5rem 0 0.75rem;
+    font-size: 1.2rem;
+    color: var(--dark);
+  }
+  > :last-child,
+  > :last-child > :last-child {
+    margin-bottom: 0;
+  }
+}
+.page article .lab-card {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  .el-p,
+  .el-ul,
+  .el-ol {
+    max-width: 70ch;
+  }
+}
+.lab-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 1rem;
+  h2 {
+    margin: 0;
+  }
+  p {
+    margin: 0;
+    font-size: 0.95rem;
+    color: var(--gray);
+  }
+}
+.lab-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+details.lab-card summary {
+  cursor: pointer;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--dark);
+  + ul {
+    margin-top: 1rem;
+  }
+}
+
+// ---------------------------------------------------------------- transit map
+.lab-map ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lab-map-head,
+.lab-row {
+  display: grid;
+  grid-template-columns: minmax(0, 270px) minmax(0, 1fr);
+  align-items: center;
+}
+.lab-map-head {
+  grid-template-columns: minmax(0, 270px) repeat(4, minmax(0, 1fr));
+  min-height: 40px;
+  border-bottom: 1px solid var(--lab-rule);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--gray);
+  span:first-child {
+    grid-column: 2;
+  }
+}
+.lab-row {
+  min-height: 64px;
+}
+.lab-row-name {
+  position: relative;
+  padding: 0.5rem 1rem 0.5rem 22px;
+  line-height: 1.35;
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: calc(0.5rem + 0.3em);
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--line);
+  }
+  a {
+    color: var(--dark);
+    &:hover {
+      color: var(--secondary);
+      text-decoration: underline;
+    }
+  }
+  small {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--gray);
+  }
+}
+// stops sit in the middle of four equal columns: 12.5%, 37.5%, 62.5%, 87.5%
+.lab-track {
+  --at: calc(12.5% + 25% * var(--stage));
+  position: relative;
+  height: 34px;
+  i {
+    position: absolute;
+    top: 50%;
+    box-sizing: border-box;
+  }
+  .lab-ridden {
+    left: 12.5%;
+    width: calc(25% * var(--stage));
+    height: 8px;
+    margin-top: -4px;
+    border-radius: 4px;
+    background: var(--line);
+  }
+  .lab-ahead {
+    left: var(--at);
+    right: 12.5%;
+    border-top: 2px dashed var(--lab-ahead);
+    margin-top: -1px;
+  }
+  .lab-stop {
+    left: var(--at);
+    width: 34px;
+    height: 34px;
+    transform: translate(-50%, -50%);
+    border: 9px solid var(--line);
+    border-radius: 50%;
+    background: var(--lab-card);
+  }
+}
+.lab-arrived {
+  .lab-row-name a {
+    color: var(--gray);
+  }
+  .lab-ridden {
+    opacity: 0.45;
+  }
+  .lab-stop {
+    width: 26px;
+    height: 26px;
+    border-width: 7px;
+  }
+}
+
+// ---------------------------------------------------------------- tasks, decision, link lists
+.lab-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li {
+    display: grid;
+    grid-template-columns: 104px 14px minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+    margin: 0 -14px;
+    padding: 12px 14px;
+    line-height: 1.4;
+    + li {
+      border-top: 1px solid var(--lab-rule);
+    }
+  }
+  .lab-when {
+    font-weight: 600;
+    small {
+      display: block;
+      font-size: 0.8rem;
+    }
+  }
+  a {
+    display: block;
+    width: fit-content;
+    font-size: 0.9rem;
+    font-weight: 400;
+    color: var(--gray);
+    &:hover {
+      color: var(--secondary);
+      text-decoration: underline;
+    }
+  }
+  .lab-overdue {
+    border-radius: 10px;
+    background: var(--lab-late-bg);
+    font-weight: 600;
+    + li {
+      border-color: transparent;
+    }
+    .lab-when {
+      font-weight: 700;
+      color: var(--lab-late);
+    }
+    a {
+      color: var(--darkgray);
+    }
+  }
+}
+.lab-dot {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 4px solid var(--line);
+  border-radius: 50%;
+  background: var(--lab-card);
+}
+.lab-decision {
+  padding: 1.75rem 2rem;
+  border-radius: 16px;
+  background: #14213d;
+  :root[saved-theme="dark"] & {
+    background: var(--lab-soft);
+  }
+  h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.25rem;
+    color: #fff;
+  }
+  p {
+    margin: 0 0 1rem;
+    line-height: 1.55;
+    color: #e3e8f2;
+    b {
+      color: #fff;
+    }
+  }
+  a {
+    color: #ffc94d;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    &:hover {
+      color: #fff;
+    }
+  }
+}
+.lab-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li + li {
+    border-top: 1px solid var(--lab-rule);
+  }
+  a {
+    display: block;
+    padding: 0.75rem 0;
+  }
+}
+
+// ---------------------------------------------------------------- inside a note
+.lab-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1.25rem;
+  margin-top: 1rem;
+}
+.lab-option {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--lab-rule);
+  border-radius: 12px;
+  h3 {
+    margin-top: 0;
+  }
+  > :last-child > * {
+    margin-bottom: 0;
+  }
+}
+.lab-leading {
+  padding: calc(1.25rem - 1px);
+  border: 2px solid var(--secondary);
+  h3 > a[role="anchor"] {
+    display: none;
+  }
+  h3::after {
+    content: "Leading";
+    display: inline-block;
+    margin-left: 0.5rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 10px;
+    background: var(--secondary);
+    color: var(--lab-card);
+    font-size: 0.8rem;
+    vertical-align: 2px;
+  }
+}
+.page article .lab-card {
+  input[type="checkbox"]:not(:checked) {
+    border: 1px solid var(--lab-ahead);
+  }
+  .table-container {
+    overflow-x: auto;
+    border: 1px solid var(--lab-rule);
+    border-radius: 12px;
+  }
+  table {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border-collapse: collapse;
+    font-size: 1rem;
+  }
+  th,
+  td {
+    padding: 0.75rem 1rem;
+    border: 0;
+    min-width: 0;
+  }
+  th {
+    background: var(--lab-soft);
+    font-weight: 600;
+    color: var(--darkgray);
+  }
+  tbody td {
+    border-top: 1px solid var(--lab-rule);
+  }
+  .lab-lead td {
+    background: var(--lab-soft);
+    font-weight: 700;
+    color: var(--dark);
+  }
+  .lab-lead td:last-child {
+    font-size: 1.2rem;
+  }
+  li .lab-when {
+    margin-left: 0.35rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--gray);
+    white-space: nowrap;
+    &.lab-late {
+      color: var(--lab-late);
+    }
+  }
+}
+
+// Diagrams: labels in the reading font (narrower than the code font, so boxes fit their text).
 .mermaid,
 .mermaid-content {
   --pele-font: var(--bodyFont);
+  --pele-border: var(--dark);
+  --pele-surface: var(--lab-card);
 }
-
-// Dark mode: give boxes a visible edge against the page.
 :root[saved-theme="dark"] .mermaid,
 :root[saved-theme="dark"] .mermaid-content {
   --pele-border: var(--gray);
-  --pele-surface: #2a2a2e;
+}
+.mermaid-diagram {
+  margin: 0.5rem 0 1rem;
+  border-radius: 12px;
+  background: var(--lab-soft);
+}
+.mermaid-diagram > .mermaid {
+  --pele-bg: var(--lab-soft);
+  padding: 1.5rem 1rem;
+  text-align: center;
+  // never shrink a diagram until its text is unreadable: scroll sideways, or open it full screen
+  overflow-x: auto;
+}
+.mermaid-diagram > .expand-button {
+  opacity: 1;
+  background: var(--lab-card);
+  border-color: var(--lab-rule);
 }
 
-// Narrow screens: keep diagrams at full size and scroll sideways instead of shrinking text to ~6px.
-// The expand button (top right of each diagram) still opens a zoomable full-screen view.
-@media (max-width: 800px) {
-  div.mermaid {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 0.25rem;
+// ---------------------------------------------------------------- beside a note
+.lab-aside {
+  position: sticky;
+  top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  font-size: 0.95rem;
+
+  .toc-header {
+    pointer-events: none;
+    padding: 0 12px;
+    h3 {
+      font-size: 0;
+      &::before {
+        content: "On this page";
+        font-size: 1rem;
+      }
+    }
+    .fold {
+      display: none;
+    }
   }
-  div.mermaid > svg {
-    max-width: none !important;
+  .backlinks > h3 {
+    padding: 0 12px;
+  }
+  ul.toc-content.overflow,
+  .backlinks > ul.overflow {
+    max-height: none;
+    margin: 0.5rem 0 0;
+    mask-image: none;
+    li {
+      padding: 0;
+    }
+    li.depth-3,
+    li.overflow-end {
+      display: none;
+    }
+    a {
+      display: block;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-weight: 400;
+      line-height: 1.35;
+      opacity: 1;
+      color: var(--darkgray);
+      &:hover {
+        color: var(--secondary);
+      }
+    }
+  }
+  // Depth counts from the note's top heading: "#" when it has one (hidden, it is the page title), else "##".
+  &.lab-titled li.depth-0,
+  &:not(.lab-titled) li.depth-2 {
+    display: none;
+  }
+  &.lab-titled li.depth-2 > a,
+  &:not(.lab-titled) li.depth-1 > a {
+    padding-left: 28px;
+    font-size: 0.9rem;
+  }
+  // the generated Diagrams page links to every note with a diagram: not worth listing
+  .backlinks li:has(> a[href$="/diagrams"]),
+  .backlinks:not(:has(li > a:not([href$="/diagrams"]))) {
+    display: none;
+  }
+}
+
+.page > #quartz-body footer.lab-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 1.25rem 3rem;
+  border-top: 1px solid var(--lab-rule);
+  font-size: 0.9rem;
+  color: var(--gray);
+  a {
+    color: inherit;
+    font-weight: 400;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  span {
+    margin-left: auto;
+  }
+}
+
+// ---------------------------------------------------------------- smaller screens
+@media (max-width: 1100px) {
+  .page header.lab-bar {
+    flex-wrap: wrap;
+    gap: 0 1.5rem;
+    padding: 0 1.5rem;
+    .lab-tools {
+      min-height: 64px;
+    }
+    nav {
+      order: 1;
+      flex-basis: 100%;
+      margin: 0 -0.875rem;
+      overflow-x: auto;
+      a {
+        padding: 10px 14px 9px;
+      }
+    }
+  }
+  .lab-masthead > div,
+  .lab-page {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+  .lab-with-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab-aside {
+    position: static;
+    order: 1;
+    max-height: none;
+    .toc {
+      display: none;
+    }
+  }
+}
+@media (max-width: 800px) {
+  .page header.lab-bar {
+    padding: 0 1rem;
+    .search {
+      flex: 0 0 44px;
+      .search-button {
+        justify-content: center;
+        padding: 0;
+        p {
+          display: none;
+        }
+      }
+    }
+    .lab-tools {
+      gap: 0.25rem;
+    }
+  }
+  .lab-masthead > div {
+    padding: 1.25rem 1rem;
+  }
+  .lab-page {
+    padding: 1rem 1rem 2rem;
+  }
+  .page > #quartz-body footer.lab-foot {
+    padding: 1.25rem 1rem;
+  }
+  .lab-card {
+    padding: 1.25rem 1rem;
+  }
+  .lab-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab-map-head {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    span:first-child {
+      grid-column: auto;
+    }
+  }
+  .lab-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.5rem 0 0.75rem;
+    + .lab-row {
+      border-top: 1px solid var(--lab-rule);
+    }
+  }
+  .lab-tasks li {
+    grid-template-columns: 76px 14px minmax(0, 1fr);
+    gap: 10px;
   }
 }

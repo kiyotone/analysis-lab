@@ -109,10 +109,14 @@ opts="$(curl -s -b "$JAR" "$B:8384/rest/config/options" | jq -c '[.globalAnnounc
 [[ "$(curl -s -b "$JAR" "$B:8384/rest/config/folders" | jq -r '.[].id' | xargs)" == vault ]] && ok "Syncthing shares exactly one folder: vault" || bad "unexpected Syncthing folders"
 [[ "$(code -b "$JAR" "$B:9999/")" == 200 ]] && ok "Dozzle via login" || bad "Dozzle"
 home="$(curl -s -b "$JAR" "$B/")"
-grep -q 'Analysis Lab' <<<"$home" && ok "website front page" || bad "website front page"
+grep -q 'id="in-progress"' <<<"$home" && ok "website front page shows work in progress" || bad "website front page"
+for p in analyses/ tasks diagrams lab/; do
+  [[ "$(code -b "$JAR" "$B/$p")" == 200 ]] && ok "website page /$p" || bad "website page /$p"
+done
+[[ "$(code -b "$JAR" "$B/static/fonts/fira-sans-latin-400-normal.woff2")" == 200 ]] && ok "reading font served locally" || bad "reading font missing"
 page="$(curl -s -b "$JAR" "$B/analyses/lab-smoke-test")"
 grep -q 'class="mermaid"' <<<"$page" && ok "website renders Mermaid blocks" || note "no Mermaid on smoke-test page (deleted?)"
-grep -q '<table' <<<"$(curl -s -b "$JAR" "$B/tasks")" && ok "website tasks page generated" || note "tasks page has no table (no tasks?)"
+grep -q 'lab-tasks' <<<"$(curl -s -b "$JAR" "$B/tasks")" && ok "website tasks page lists tasks" || note "tasks page is empty (no tasks?)"
 pele="$(grep -o 'static/plugins/obsidian-flavored-markdown/pele/[^"]*\.js' <<<"$page" | head -1)"
 [[ -z "$pele" || "$(code -b "$JAR" "$B/$pele")" == 200 ]] && ok "diagram renderer served locally" || bad "Pele asset missing"
 if (( ! QUICK )); then

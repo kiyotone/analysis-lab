@@ -42,7 +42,7 @@ flowchart LR
 | **Vault** (`vault/`) | Plain Markdown, one note per analysis, Mermaid diagrams, `- [ ]` tasks. A git repo, so every change Claude makes is a commit you can diff or undo. |
 | **Obsidian** (your devices) | Reads and edits the vault. Free for personal use. |
 | **Syncthing** | Two-way sync of the vault between the server and your devices, peer to peer over NetBird. |
-| **Website** (http://100.90.187.54) | Read-only view of the vault from any browser: Mermaid diagrams, backlinks, graph of notes, search, and a generated Tasks page. Built by Quartz 5.5 (`site/`), served by nginx. |
+| **Website** (http://100.90.187.54) | Read-only view of the vault from any browser. Home shows every analysis as a transit line with a stop at its current stage, what is due, and the latest decision; Analyses, Plans & tasks, Diagrams and Lab notes have their own pages. Search, dark mode, phone layout. Built by Quartz 5.5 (`site/`), served by nginx. |
 | **Login** (lab-gate + Caddy, `gate/`) | One sign-in page for everything. The session cookie (signed with a secret key, valid 30 days) covers every port; Caddy then signs you in to each app with that app's own key or header, so you never see app logins. |
 | **Grist** | Spreadsheet plus database for anything numeric. |
 | **Dozzle** | Logs of the containers in the browser. |
@@ -103,7 +103,8 @@ ports bind to the NetBird IP. If that IP ever changes, update `BIND_IP` in `.env
 | History of notes | `git -C vault log --oneline`, `git -C vault diff HEAD~1` |
 | Logs | Dozzle at :9999, or `docker compose logs -f grist` |
 | Website build log | `docker compose logs --tail 5 site-builder` |
-| Update Quartz | bump `QUARTZ_VERSION` in `site/Dockerfile`, then `docker compose build site-builder && docker compose up -d` |
+| Change the website's look | edit `site/custom.scss` (colours, sizes) or `site/LabFrame.tsx` (layout), then `docker compose up -d --build site-builder` |
+| Update Quartz | bump `QUARTZ_VERSION` in `site/Dockerfile`, then `docker compose up -d --build site-builder`. `LabFrame.tsx` replaces Quartz's `DefaultFrame.tsx`, so check the site afterwards |
 | Update apps | `bash scripts/backup.sh && docker compose pull && docker compose up -d && docker image prune -f` |
 | Backup now | `bash scripts/backup.sh` |
 
@@ -143,5 +144,5 @@ Claude Code runs the lab headless: it edits notes in `vault/` directly and uses 
 - Syncthing has global discovery, relays, NAT traversal, LAN broadcasts and usage/crash reporting turned off:
   it only syncs directly between your devices over NetBird.
 - Keep `.env`, `.agent.env` and `gate.env` private (mode 600).
-- The website's note-graph and maths support load d3, pixi and KaTeX from the jsDelivr CDN, so your browser
-  contacts it; the diagram renderer (Pele) and everything else are served from the server.
+- The website's maths support loads KaTeX from the jsDelivr CDN, so your browser contacts it; the diagram renderer
+  (Pele), the font (Fira Sans) and everything else are served from the server.

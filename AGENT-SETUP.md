@@ -19,7 +19,7 @@ reached over NetBird only.
 | lab-grist | data, decision matrices (forward-auth from Caddy) | – |
 | lab-dozzle | logs (forward-proxy auth from Caddy) | – |
 
-Files: `docker-compose.yml`, `gate/` (Caddyfile, auth.py), `site/` (Quartz Dockerfile, config, build loop),
+Files: `docker-compose.yml`, `gate/` (Caddyfile, auth.py), `site/` (Quartz Dockerfile, config, build loop, page generator, layout and styles),
 `vault/` (git repo), `bin/lab`, `scripts/` (setup, backup, qa), `CLAUDE.md`, `README.md`.
 
 ## Hard rules
