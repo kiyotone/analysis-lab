@@ -1,6 +1,5 @@
 // Runs before every Quartz build. Reads the notes in <content dir> and writes
 //   <data file>   JSON the app frame (LabFrame.tsx) draws from: projects, analyses, tasks
-//   sky.json                                      what sky.js draws: every note with its project, feature and stage
 //   index.md, Tasks.md, Projects/index.md         empty pages the frame fills in: Home, all tasks, Projects
 //   Projects/<project>.md                         for projects that have no note of their own
 //   Projects/<project>/<feature>.md               for features that have no note of their own
@@ -211,25 +210,6 @@ const data = {
   done: all.filter((t) => t.done).sort((a, b) => (b.doneOn || b.due).localeCompare(a.doneOn || a.due)),
 };
 writeFileSync(dataFile, JSON.stringify(data));
-
-// The sky: one star per note, also for projects and features that have no note of their own (stubs)
-const stageOf = Object.fromEntries(analyses.map((a) => [a.path, a.stage]));
-const projectNo = new Map(data.projects.map((p, n) => [p.path, n]));
-const featureNo = new Map(data.features.map((f, n) => [f.path, n]));
-const star = (path, title, edited) => {
-  const f = data.features[featureNo.get(path) ?? featureNo.get(featureOf[path])];
-  return {
-    path, title, edited: Math.round(edited),
-    kind: projectNo.has(path) ? "project" : featureNo.has(path) ? "feature" : path in stageOf ? "analysis" : "note",
-    project: projectNo.get(f?.project ?? projectOf[path] ?? path), feature: f ? featureNo.get(f.path) : -1, stage: stageOf[path] ?? 0,
-  };
-};
-const newest = Math.max(0, ...notes.map((n) => n.edited));
-writeFileSync(join(root, "sky.json"), JSON.stringify({
-  projects: data.projects.map(({ path, name, kind, line }) => ({ path, name, kind, line })),
-  features: data.features.map((f) => ({ path: f.path, name: f.name, status: f.status, project: projectNo.get(f.project) })),
-  notes: [...notes.filter((n) => n.path !== "Home.md").map((n) => star(n.path, n.title, n.edited)), ...stubs.map((p) => star(p.path, p.name, newest))],
-}));
 
 const page = (path, title, body = "") => {
   if (existsSync(join(root, path)) && !GENERATED.has(path)) return; // a real note keeps its place

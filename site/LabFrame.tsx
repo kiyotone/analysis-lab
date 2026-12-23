@@ -1,9 +1,6 @@
 // The lab's app frame. site/Dockerfile copies this over Quartz's quartz/components/frames/DefaultFrame.tsx, so every
 // page uses it: a bar with two tabs (Home, Projects), and inside a project a side menu that stays while you move
 // between its intro, plan, diagrams, features, analyses and notes. Colours and sizes: custom.scss.
-// Behind it all is the sky (sky.js), which reads from #lab-page what the page is about. The page's mode decides how much
-// of the sky shows: "home" and "focus" (a project or feature, its plan) beside the page, "sky" (Projects) nearly all of
-// it, "read" (notes, diagrams) only a faint backdrop.
 // Data comes from gen-pages.mjs through the JSON file named in LAB_DATA.
 import { readFileSync } from "node:fs"
 import type { ComponentChildren } from "preact"
@@ -55,11 +52,6 @@ type LabData = {
   done: Task[]
 }
 type Url = (path: string) => string
-type Mode = "home" | "sky" | "focus" | "read"
-
-const SHAPES = ["Galaxies", "Stages", "Timeline", "Brain", "Planet"]
-// before the first paint: the app layout needs the sky; sky.js takes the class away if WebGL fails after all
-const START = `document.documentElement.classList.add("lab-js",...(window.WebGL2RenderingContext?["lab-sky-on"]:[]));document.documentElement.setAttribute("saved-theme","dark")`
 
 const STAGES = ["Framing", "Options", "Decided", "Done"]
 const STATUS = ["Planned", "Building", "Done"]
@@ -373,6 +365,13 @@ const Projects = ({ url }: { url: Url }) => {
             <a class={p.kind === "project" ? "lab-tile" : "lab-tile lab-tile-quiet"} href={url(p.path)}>
               <strong>{p.name}</strong>
               {p.about && <span>{p.about}</span>}
+              {parts.length > 0 && (
+                <span class="lab-parts" aria-hidden="true">
+                  {[...parts].sort((a, b) => b.status - a.status).map((f) => (
+                    <i class={`lab-part-${f.status}`} />
+                  ))}
+                </span>
+              )}
               <small>
                 {items.length ? plural(items.length, "analysis", "analyses") : notes ? plural(notes, "note") : "Empty"}
                 {parts.length > 0 && ` · ${parts.filter((f) => f.status === 2).length} of ${plural(parts.length, "feature")} done`}
@@ -578,36 +577,6 @@ const Overview = ({ of: project, url, intro }: { of: Project | Feature; url: Url
 }
 
 // ---------------------------------------------------------------- the page
-// sky.js fills in the results and lights the matching stars
-const Search = () => (
-  <form class="lab-search" role="search">
-    <input
-      id="lab-q"
-      type="search"
-      placeholder="Search notes"
-      aria-label="Search notes"
-      autocomplete="off"
-      spellcheck={false}
-      role="combobox"
-      aria-expanded="false"
-      aria-controls="lab-results"
-      aria-autocomplete="list"
-    />
-    <kbd aria-hidden="true">/</kbd>
-    <ul id="lab-results" role="listbox" aria-label="Notes found" hidden />
-  </form>
-)
-
-const Shapes = () => (
-  <div class="lab-shapes" role="group" aria-label="Shape of the sky">
-    {SHAPES.map((name, n) => (
-      <button type="button" data-shape={name.toLowerCase()} aria-pressed={n === 0 ? "true" : "false"}>
-        {name}
-      </button>
-    ))}
-  </div>
-)
-
 const Tabs = ({ slug }: { slug: string }) => {
   const home = slug === "index" || slug === "tasks"
   return (
@@ -658,13 +627,10 @@ export const DefaultFrame: PageFrame = {
       <Content {...componentData} tree={slug === "404" ? componentData.tree : cards(componentData.tree, data.today)} />
     )
 
-    const isProjects = slug === "projects/index" || slug === "analyses/index"
-    const mode: Mode = isProjects ? "sky" : isOverview || isPlan ? "focus" : project ? "read" : "home"
-
     let content: any = body
     if (slug === "index") content = <Home url={url} />
     else if (slug === "tasks") content = <Plan open={data.open} done={data.done} url={url} />
-    else if (isProjects) content = <Projects url={url} />
+    else if (slug === "projects/index" || slug === "analyses/index") content = <Projects url={url} />
     else if (isOverview) content = <Overview of={scope!} url={url} intro={scope!.written && body} />
     else if (isPlan) content = <Plan {...partsOf(scope!)} url={url} />
     else if (isDiagrams && !scope!.diagrams)
@@ -672,8 +638,6 @@ export const DefaultFrame: PageFrame = {
 
     return (
       <>
-        <script dangerouslySetInnerHTML={{ __html: START }} />
-        <div id="lab-page" data-mode={mode} data-project={project?.path} data-feature={feature?.path} data-note={path} hidden />
         <a class="lab-skip" href="#lab-main" data-router-ignore>
           Skip to content
         </a>
@@ -684,7 +648,6 @@ export const DefaultFrame: PageFrame = {
           </a>
           <Tabs slug={slug} />
           <div class="lab-tools">
-            <Search />
             {header.map((C) => (
               <C {...componentData} />
             ))}
@@ -703,7 +666,7 @@ export const DefaultFrame: PageFrame = {
           </div>
         </header>
 
-        <div class={`lab-app lab-${mode}${project ? " lab-in-project" : ""}`} style={color(project)}>
+        <div class={project ? "lab-app lab-in-project" : "lab-app"} style={color(project)}>
           {project && <Side project={project} feature={feature} path={path} url={url} />}
           <main class="center" id="lab-main">
             <div class="lab-head popover-hint">
@@ -758,9 +721,7 @@ export const DefaultFrame: PageFrame = {
               ))}
             </aside>
           )}
-          {mode === "sky" && <Shapes />}
         </div>
-        <script type="module" src="/static/sky.js" />
       </>
     )
   },

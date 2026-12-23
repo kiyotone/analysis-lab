@@ -18,10 +18,10 @@ $latin-ext: "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F";
   }
 }
 
-// ---------------------------------------------------------------- colours: one night palette
+// ---------------------------------------------------------------- colours: one dark look, no light mode
 :root {
   color-scheme: dark;
-  --lab-card: #0c0f1a; // panels; see-through ones are mixed from it below
+  --lab-card: #0c0f1a;
   --lab-soft: #161a28;
   --lab-rule: #262b3b;
   --lab-lift: #ffffff14;
@@ -29,7 +29,7 @@ $latin-ext: "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F";
   --lab-late: #ff9c8f;
   --lab-late-bg: #2c161a;
 
-  // one colour per project, also for its galaxy (sky.js reads these)
+  // one colour per project
   --line-0: #ff7d6e;
   --line-1: #5cc6ff;
   --line-2: #ffc874;
@@ -39,156 +39,16 @@ $latin-ext: "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F";
   --line-6: #c3e86f;
   --line-7: #8c9eff;
   --line-none: #9aa3ba;
+  --line: var(--line-none);
 }
 :root:root {
   // Quartz writes the code font with no fallback, so Windows would show code in a serif font
   --codeFont: ui-monospace, "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
 }
-@mixin glass($opacity: 90%) {
+@mixin panel {
   border: 1px solid var(--lab-rule);
   border-radius: 18px;
-  background: color-mix(in srgb, var(--lab-card) $opacity, transparent);
-}
-
-// ---------------------------------------------------------------- the sky (sky.js puts it next to <body>)
-html {
-  background: var(--light);
-}
-html > body {
-  background: none;
-}
-#sky {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
-  cursor: grab;
-  touch-action: pan-y;
-  &:active {
-    cursor: grabbing;
-  }
-  [data-sky="sky"] & {
-    touch-action: none;
-  }
-  [data-sky="read"] & {
-    cursor: auto;
-  }
-}
-#sky-labels {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-  font-family: var(--bodyFont);
-  > * {
-    position: absolute;
-    left: 0;
-    top: 0;
-    padding: 4px 6px;
-    font-size: 13px;
-    font-weight: 400;
-    line-height: 1.3;
-    white-space: nowrap;
-    color: #d9dce8;
-    text-shadow: 0 0 6px #000, 0 1px 3px #000;
-    transition: opacity 0.35s;
-  }
-  > a {
-    pointer-events: auto;
-    &:hover {
-      color: #fff;
-      text-decoration: underline;
-      text-underline-offset: 3px;
-    }
-  }
-  > .off {
-    opacity: 0;
-    pointer-events: none;
-  }
-  .sky-proj,
-  .sky-stage {
-    font-size: 16px;
-    font-weight: 600;
-    color: #fff;
-  }
-  .sky-feat,
-  .sky-lit {
-    font-size: 14px;
-    font-weight: 500;
-    color: #fff;
-  }
-  .sky-tick {
-    color: var(--gray);
-  }
-  small {
-    margin-left: 6px;
-    font-size: 13px;
-    font-weight: 400;
-    color: #d3d6e2;
-  }
-  .sky-status {
-    display: inline-block;
-    width: 11px;
-    height: 11px;
-    box-sizing: border-box;
-    margin-right: 6px;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
-    vertical-align: -1px;
-    &.building {
-      background: linear-gradient(90deg, currentColor 50%, transparent 50%);
-    }
-    &.done {
-      background: currentColor;
-    }
-  }
-  // how far an analysis is: one of four parts per stage
-  .sky-track {
-    display: block;
-    width: 34px;
-    height: 3px;
-    margin: 3px auto 0;
-    border-radius: 2px;
-    background: linear-gradient(90deg, #fff calc((var(--stage) + 1) * 25%), #ffffff40 0);
-  }
-}
-#sky-ring {
-  position: fixed;
-  left: -15px;
-  top: -15px;
-  z-index: -1;
-  width: 30px;
-  height: 30px;
-  box-sizing: border-box;
-  border: 1.5px solid #fff;
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-// empty places of the page let the pointer through to the sky
-.lab-sky-on {
-  body,
-  .page,
-  #quartz-root,
-  #quartz-body,
-  .lab-bar,
-  .lab-tools,
-  .lab-app,
-  main.center {
-    pointer-events: none;
-  }
-  .lab-bar > :not(.lab-tools),
-  .lab-tools > *,
-  .lab-side,
-  .lab-aside,
-  .lab-shapes,
-  main.center > *,
-  #quartz-body > :not(.lab-bar, .lab-app) {
-    pointer-events: auto;
-  }
+  background: var(--lab-card);
 }
 
 // ---------------------------------------------------------------- app shell
@@ -261,8 +121,7 @@ html {
   height: var(--bar);
   margin: 0;
   padding: 0 14px 0 24px;
-  // what scrolls under the bar fades out
-  background: linear-gradient(var(--light) 62%, transparent);
+  background: var(--light);
 }
 .lab-brand {
   font-size: 1.15rem;
@@ -273,33 +132,25 @@ html {
     color: var(--dark);
   }
 }
-.lab-tabs,
-.lab-shapes {
+.lab-tabs {
   display: flex;
   gap: 2px;
   padding: 3px;
-  @include glass;
+  @include panel;
   border-radius: 23px;
-  a,
-  button {
+  a {
     display: flex;
-    flex: none;
     align-items: center;
     min-height: 38px;
-    box-sizing: border-box;
     padding: 0 1.1rem;
-    border: 0;
     border-radius: 19px;
-    background: none;
-    font: 500 1rem var(--bodyFont);
+    font-weight: 500;
     color: var(--gray);
-    cursor: pointer;
     &:hover {
       color: var(--dark);
     }
   }
-  [aria-current],
-  [aria-pressed="true"] {
+  [aria-current] {
     &,
     &:hover {
       background: var(--dark);
@@ -315,103 +166,78 @@ html {
   flex: 1;
   min-width: 0;
 }
-.lab-search {
-  position: relative;
-  flex: 0 1 340px;
-  :root:not(.lab-js) & {
-    display: none;
-  }
-  input {
-    width: 100%;
+// Quartz's search (the button in the bar, and what it opens)
+.page .search {
+  flex: 0 1 300px;
+  max-width: none;
+  > .search-button {
     height: 44px;
-    box-sizing: border-box;
-    padding: 0 2.75rem 0 1.1rem;
-    @include glass;
+    padding: 0 1rem 0 0.75rem;
+    @include panel;
     border-radius: 22px;
-    font: 400 1rem var(--bodyFont);
-    color: var(--dark);
-    outline: 0;
-    appearance: none;
-    &::placeholder {
+    font-size: 1rem;
+    p,
+    svg {
       color: var(--gray);
-      opacity: 1;
     }
-    &:focus {
-      border-color: #ffffffa0;
-    }
-    &::-webkit-search-cancel-button {
-      display: none;
-    }
-  }
-  kbd {
-    position: absolute;
-    right: 12px;
-    top: 11px;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    background: var(--lab-lift);
-    font: 500 0.85rem/22px var(--bodyFont);
-    text-align: center;
-    color: var(--gray);
-    pointer-events: none;
-  }
-  ul {
-    position: absolute;
-    right: 0;
-    top: 52px;
-    width: min(440px, calc(100vw - 24px));
-    max-height: min(70vh, 640px);
-    box-sizing: border-box;
-    margin: 0;
-    padding: 8px;
-    overflow-y: auto;
-    list-style: none;
-    @include glass(100%);
-  }
-  li.lab-empty {
-    padding: 0.75rem;
-  }
-  li a {
-    display: block;
-    position: relative;
-    padding: 0.6rem 0.75rem 0.6rem 1.9rem;
-    border-radius: 10px;
-    font-weight: 400;
-    line-height: 1.35;
-    color: var(--darkgray);
-    &::before {
-      content: "";
-      position: absolute;
-      left: 0.75rem;
-      top: 1rem;
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--line);
+    svg .search-path {
+      stroke: var(--gray);
     }
     &:hover {
-      background: var(--lab-lift);
-    }
-    strong {
-      display: block;
-      color: var(--dark);
-    }
-    small,
-    span {
-      display: block;
-      font-size: 0.875rem;
-      color: var(--gray);
-    }
-    span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: var(--darkgray);
+      background: var(--lab-soft);
     }
   }
-  [aria-selected="true"] a {
-    background: var(--lab-lift);
+  > .search-container {
+    background: #05060ab3;
+    > .search-space {
+      margin-top: 9vh;
+      > .search-prompt > input {
+        margin-bottom: 0.75rem;
+        padding: 0.75rem 1.25rem;
+        border-color: #ffffff80;
+        border-radius: 16px;
+        background: var(--lab-card);
+      }
+      > .search-prompt > .search-layout,
+      > .search-preview {
+        border-radius: 16px;
+        background: var(--lab-card);
+        box-shadow: none;
+      }
+      @media (min-width: 801px) {
+        &[data-preview="true"] > .search-prompt > .search-layout {
+          border-radius: 16px 0 0 16px;
+        }
+        &[data-preview="true"] > .search-preview {
+          border-radius: 0 16px 16px 0;
+        }
+      }
+      .preview-container {
+        padding: 1.5rem 1.75rem;
+      }
+      .lab-stages {
+        margin-left: 0;
+      }
+    }
+  }
+  .search-layout > .results-container .result-card {
+    line-height: 1.4;
+    &:hover,
+    &:focus,
+    &.focus {
+      background: var(--lab-soft);
+    }
+    > h3 {
+      color: var(--dark);
+    }
+  }
+  .highlight {
+    background: var(--textHighlight) !important;
+    color: inherit;
+  }
+  // previews never draw diagrams, so don't show their source there
+  .mermaid-diagram {
+    display: none;
   }
 }
 .lab-menu {
@@ -458,7 +284,7 @@ html {
     top: 52px;
     min-width: 180px;
     padding: 8px;
-    @include glass(97%);
+    @include panel;
   }
   a {
     display: block;
@@ -473,7 +299,7 @@ html {
   }
 }
 
-// ---------------------------------------------------------------- where the page sits in the sky
+// ---------------------------------------------------------------- page layout: one column, beside the side menu inside a project
 .lab-app {
   flex: 1;
   display: flex;
@@ -481,43 +307,15 @@ html {
   > main.center {
     flex: 1;
     width: 100%;
-    max-width: 940px;
+    max-width: 1160px;
     margin: 0 auto;
-    padding: 0.75rem 1.5rem 4rem;
+    padding: 1rem 1.5rem 4rem;
     box-sizing: border-box;
   }
 }
-.lab-shapes {
-  display: none;
-}
-.lab-sky .lab-head {
-  @extend .lab-sr;
-}
-@media (min-width: 1241px) {
-  .lab-sky-on {
-    // the page beside the sky
-    .lab-home > main.center {
-      flex: 0 0 640px;
-      margin: 0;
-    }
-    .lab-sky > main.center {
-      flex: 0 0 372px;
-      margin: 0;
-      padding: 0.25rem 0 1.5rem 12px;
-    }
-    .lab-focus > main.center {
-      flex: 0 0 clamp(470px, 37vw, 580px);
-      margin: 0 0 0 auto;
-      padding: 0.25rem 12px 3rem 0;
-    }
-    .lab-shapes {
-      display: flex;
-      position: fixed;
-      left: calc(50vw + 192px);
-      bottom: 22px;
-      transform: translateX(-50%);
-    }
-  }
+.lab-in-project > main.center {
+  max-width: 960px;
+  padding-top: 0.25rem;
 }
 .lab-head {
   h1 {
@@ -543,10 +341,13 @@ html {
     text-underline-offset: 3px;
   }
 }
-.lab-home .lab-home {
-  display: flex;
-  flex-direction: column;
+.lab-home {
+  display: grid;
   gap: 1.25rem;
+  align-items: start;
+  @media (min-width: 1040px) {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
 }
 .lab-lead-text {
   max-width: 65ch;
@@ -555,63 +356,76 @@ html {
   line-height: 1.55;
 }
 
-// the projects, as a list beside their galaxies
+// project tiles
 .lab-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 1rem;
   margin: 0;
-  padding: 8px;
+  padding: 0;
   list-style: none;
-  @include glass;
 }
 .lab-tile {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 0.5rem;
   height: 100%;
   box-sizing: border-box;
-  padding: 0.75rem 0.875rem 0.8rem 2.1rem;
-  border-radius: 12px;
+  padding: 1.25rem 1.4rem;
+  @include panel;
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 1.45;
   overflow-wrap: anywhere;
-  &::before {
-    content: "";
-    position: absolute;
-    left: 0.875rem;
-    top: 1.15rem;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--line);
-  }
   &,
   &:hover {
     color: var(--darkgray);
   }
   &:hover {
-    background: var(--lab-lift);
+    border-color: color-mix(in srgb, var(--line) 55%, var(--lab-rule));
+    background: var(--lab-soft);
   }
   strong {
-    font-size: 1.1rem;
+    font-size: 1.2rem;
     font-weight: 600;
+    line-height: 1.3;
     color: var(--dark);
-  }
-  > span {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
+    &::before {
+      content: "";
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      margin-right: 0.6rem;
+      border-radius: 50%;
+      background: var(--line);
+      vertical-align: 1px;
+    }
   }
   small {
-    font-size: 0.9rem;
+    font-size: 0.95rem;
     color: var(--gray);
   }
   .lab-late {
     display: block;
     font-weight: 600;
+  }
+}
+// its features: a piece each, full when done, half bright while building
+.lab-parts {
+  display: flex;
+  gap: 3px;
+  margin-top: auto;
+  padding-top: 0.35rem;
+  i {
+    flex: 1;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--lab-rule);
+  }
+  .lab-part-1 {
+    background: color-mix(in srgb, var(--line) 45%, var(--lab-card));
+  }
+  .lab-part-2 {
+    background: var(--line);
   }
 }
 
@@ -627,7 +441,7 @@ html {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #ffffff30 transparent;
-  @include glass;
+  @include panel;
 
   .lab-side-name {
     display: block;
@@ -766,7 +580,7 @@ html {
   min-width: 0;
   margin: 0;
   padding: 1.25rem 1.5rem;
-  @include glass(94%);
+  @include panel;
   // a heading scrolled to from the contents list keeps some air above it
   h2,
   h3 {
@@ -1295,31 +1109,10 @@ details.lab-card summary {
   }
 }
 
-// ---------------------------------------------------------------- smaller screens: the sky is behind the page
+// ---------------------------------------------------------------- smaller screens
 @media (max-width: 1320px) {
   .lab-app > .lab-aside {
     display: none;
-  }
-}
-@media (max-width: 1240px) {
-  // Projects: the sky on top, the list under it
-  .lab-sky-on .lab-sky {
-    > main.center {
-      margin-top: calc(58vh - var(--bar));
-      max-width: none;
-    }
-    .lab-shapes {
-      display: flex;
-      position: fixed;
-      left: 50%;
-      top: var(--bar);
-      z-index: 2;
-      max-width: calc(100vw - 24px);
-      box-sizing: border-box;
-      overflow-x: auto;
-      scrollbar-width: none;
-      transform: translateX(-50%);
-    }
   }
 }
 @media (max-width: 800px) {
@@ -1329,21 +1122,11 @@ details.lab-card summary {
   .page header.lab-bar {
     padding: 0 6px 0 16px;
   }
-  #sky-labels :is(.sky-stage, .sky-proj) {
-    font-size: 14px;
-  }
   .lab-brand {
     display: none;
   }
-  .lab-search {
+  .page .search {
     flex: 1;
-    kbd {
-      display: none;
-    }
-    ul {
-      right: auto;
-      left: -4px;
-    }
   }
   // the two tabs move to the bottom, in reach of a thumb
   .lab-tabs {
@@ -1374,7 +1157,7 @@ details.lab-card summary {
   .lab-in-project .lab-head:has(> .lab-title-again:only-child) {
     display: none;
   }
-  // in a project: name and views on top, then its galaxy; the lists are on its overview
+  // in a project: name and views on top, the lists are on its overview
   .lab-side {
     position: static;
     flex: none;
@@ -1394,9 +1177,6 @@ details.lab-card summary {
       gap: 0.25rem;
     }
   }
-  .lab-sky-on .lab-focus > main.center {
-    margin-top: 32vh;
-  }
   .lab-stages {
     margin-left: 0;
   }
@@ -1406,11 +1186,5 @@ details.lab-card summary {
   .lab-tasks li {
     grid-template-columns: 76px 14px minmax(0, 1fr);
     gap: 10px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #sky-labels > *,
-  #sky-ring {
-    transition: none;
   }
 }

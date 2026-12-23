@@ -23,7 +23,7 @@ configuration:
       header: Geist
       body: Geist
       code: ui-monospace
-    colors: # the sky is a night picture, so both modes are the same dark palette
+    colors: # one dark look: both modes have the same palette
       lightMode:
         light: "#05060a"
         lightgray: "#262b3b"
@@ -139,7 +139,7 @@ plugins:
       position: right
       priority: 10
   - source: "@quartz-community/search"
-    enabled: false # sky.js has the search field: it also lights the matching stars
+    enabled: true
     layout:
       position: header
       priority: 20

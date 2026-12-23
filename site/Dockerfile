@@ -20,7 +20,6 @@ RUN npm ci --no-audit --no-fund && npx quartz plugin install \
  && npm cache clean --force
 COPY --chown=node:node custom.scss ./quartz/styles/custom.scss
 COPY --chown=node:node LabFrame.tsx ./quartz/components/frames/DefaultFrame.tsx
-COPY --chown=node:node sky.js ./quartz/static/sky.js
 USER root
 COPY build-loop.sh gen-pages.mjs /usr/local/bin/
 RUN mkdir -p /out && chown node:node /out
