@@ -20,30 +20,30 @@ configuration:
     fontOrigin: local
     cdnCaching: false
     typography:
-      header: Fira Sans
-      body: Fira Sans
+      header: Geist
+      body: Geist
       code: ui-monospace
-    colors:
+    colors: # the sky is a night picture, so both modes are the same dark palette
       lightMode:
-        light: "#eef1f6"
-        lightgray: "#dce2ec"
-        gray: "#4a5672"
-        darkgray: "#26324d"
-        dark: "#14213d"
-        secondary: "#1d4ed8"
-        tertiary: "#14213d"
-        highlight: rgba(29, 78, 216, 0.08)
-        textHighlight: "#ffe08a"
-      darkMode:
-        light: "#0f1729"
-        lightgray: "#2f3d5e"
-        gray: "#a3afc7"
-        darkgray: "#dbe2ef"
-        dark: "#ffffff"
-        secondary: "#8fb1ff"
+        light: "#05060a"
+        lightgray: "#262b3b"
+        gray: "#a3a8ba"
+        darkgray: "#d6dae6"
+        dark: "#f4f6fb"
+        secondary: "#b3c6ff"
         tertiary: "#ffffff"
-        highlight: rgba(143, 177, 255, 0.12)
-        textHighlight: "#7a5c00"
+        highlight: rgba(179, 198, 255, 0.12)
+        textHighlight: "#6b5200"
+      darkMode:
+        light: "#05060a"
+        lightgray: "#262b3b"
+        gray: "#a3a8ba"
+        darkgray: "#d6dae6"
+        dark: "#f4f6fb"
+        secondary: "#b3c6ff"
+        tertiary: "#ffffff"
+        highlight: rgba(179, 198, 255, 0.12)
+        textHighlight: "#6b5200"
   links:
     markdownLinkResolution: shortest
   contentIndex:
@@ -62,7 +62,7 @@ plugins:
     enabled: true
     options:
       theme:
-        light: github-light
+        light: github-dark
         dark: github-dark
       keepBackground: false
     order: 20
@@ -139,7 +139,7 @@ plugins:
       position: right
       priority: 10
   - source: "@quartz-community/search"
-    enabled: true
+    enabled: false # sky.js has the search field: it also lights the matching stars
     layout:
       position: header
       priority: 20
@@ -169,7 +169,7 @@ plugins:
       position: left
       priority: 10
   - source: "@quartz-community/darkmode"
-    enabled: true
+    enabled: false # one dark look, see colors
     layout:
       position: header
       priority: 30

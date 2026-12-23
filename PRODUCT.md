@@ -36,6 +36,10 @@ that lifecycle; it is not a generic wiki or notes app.
 - Home (owner decision): 1. most recent work with its stage, 2. what's due, overdue first.
 - Look (owner decision, 2026-12-22): an application, not a website. Two tabs only, Home and Projects; everything else is
   inside a project (intro, plan, diagrams, features, analyses, notes). Three levels at most: project, feature, analysis. Colour means project; the small line shows an analysis's stage.
+- Look (owner decision, 2026-12-23): the app sits in a night sky, after his "Orrery notes" prototype. Every note is a
+  star, every project a galaxy with its features along the arms. Projects shows nearly all of the sky (Galaxies, Stages,
+  Timeline, Brain, Planet), a project flies to its galaxy, a note keeps the sky as a faint backdrop so reading comes first.
+  One dark look, no light mode. Search lights the matching stars.
 - Generator today: Quartz 5.5 static site; nginx; Caddy login gate. Server: 4 cores / 3.8 GB, keep it light.
 - Claude on the owner's other computers writes through the lab connector with a per-device key (owner decision, 2026-12-22).
 - No browser automation on the server; visual checks rely on the owner looking.
@@ -52,4 +56,5 @@ Real content so far: `vault/Analyses/Lab smoke test.md`, `vault/Lab/Architecture
 5. Quiet and light: no extra services, no clutter, nothing to install to read.
 
 ## Accessibility & Inclusion
-WCAG 2.2 AA contrast in light and dark mode; respect reduced motion.
+WCAG 2.2 AA contrast; respect reduced motion (the sky stands still). The sky is decoration: everything in it is also in
+the page's lists, and the pages work without WebGL.

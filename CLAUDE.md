@@ -7,7 +7,7 @@ files and APIs; the human reads (and sometimes edits) in Obsidian on laptop + An
 | What | Where | Use |
 |---|---|---|
 | Vault (Obsidian notes) | `vault/` (git repo, synced by Syncthing) | one note per analysis, Mermaid diagrams, tasks |
-| Website | http://100.90.187.54 | read-only view of the vault (Quartz, app look: tabs Home and Projects), rebuilt ~10 s after any change |
+| Website | http://100.90.187.54 | read-only view of the vault (Quartz, app look: tabs Home and Projects, in front of a sky of notes), rebuilt ~10 s after any change |
 | Grist | http://100.90.187.54:8484 | larger datasets (to be retired; scores go in the note) |
 | Syncthing | http://100.90.187.54:8384 | sync status, device pairing (`lab sync`) |
 | Dozzle | http://100.90.187.54:9999 | container logs |
@@ -48,7 +48,7 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 - Link notes with `[[Note title]]`; add each new analysis to the list in `Home.md`.
 - Diagrams: ```` ```mermaid ```` blocks: `flowchart`, `sequenceDiagram`, `erDiagram`, C4 as `flowchart` + `subgraph`.
   Data models as `erDiagram`; processes as `stateDiagram-v2`/`sequenceDiagram`. The site ignores Mermaid `animate`:
-  a workflow that must move is a hand-written animated SVG in `Attachments/` (site palette, dark mode,
+  a workflow that must move is a hand-written animated SVG in `Attachments/` (site palette, on a dark page,
   `prefers-reduced-motion`), embedded with `![[name.svg]]`. Examples: `vault/Lab/Diagram cookbook.md`.
 - Tasks: `- [ ] text 📅 YYYY-MM-DD` inside the analysis note (Obsidian Tasks plugin format); `Tasks.md` aggregates.
   Mark done as `- [x] text 📅 … ✅ YYYY-MM-DD`. `lab tasks` lists open ones.
@@ -58,7 +58,9 @@ published, on `100.90.187.54` only. Secrets: `gate.env` (never open it). Claude 
 - Finish every task by listing the notes changed as website URLs (`lab url "Analyses/<Title>.md"`) and any Grist URLs.
 - The website has two tabs. Home: most recent analyses and what is due. Projects: a tile per project; inside one, a side
   menu with Intro, Plan (its tasks), Diagrams, Features, Analyses and Notes. These pages are generated (`site/gen-pages.mjs`, drawn by
-  `site/LabFrame.tsx`, styled in `site/custom.scss`). An analysis without `project:` shows under "Unsorted", other notes
+  `site/LabFrame.tsx`, styled in `site/custom.scss`). Behind them `site/sky.js` draws every note as a star in its project's
+  galaxy, from `sky.json` (gen-pages) and Quartz's `contentIndex.json`; it also runs the search field. Links between notes
+  (`[[…]]`), `project:`, `feature:` and `status:` are what it shows, so keep them right. An analysis without `project:` shows under "Unsorted", other notes
   under "About this lab". The vault's `Home.md` and `Tasks.md` are for Obsidian only.
 - After changing anything in `site/`: `docker compose build site-builder && docker compose up -d --force-recreate
   site-builder site`, then `lab qa` and `docker builder prune -f` (small disk).

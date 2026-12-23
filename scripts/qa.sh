@@ -114,7 +114,10 @@ for p in projects/ tasks projects/about-this-lab projects/about-this-lab/plan pr
   [[ "$(code -b "$JAR" "$B/$p")" == 200 ]] && ok "website page /$p" || bad "website page /$p"
 done
 curl -s -o /dev/null -D - -b "$JAR" "$B/tasks" | grep -qi '^cache-control: no-cache' && ok "browsers check for newer pages" || bad "pages can be stale after an update (no Cache-Control)"
-[[ "$(code -b "$JAR" "$B/static/fonts/fira-sans-latin-400-normal.woff2")" == 200 ]] && ok "reading font served locally" || bad "reading font missing"
+[[ "$(code -b "$JAR" "$B/static/fonts/geist-latin-400-normal.woff2")" == 200 ]] && ok "reading font served locally" || bad "reading font missing"
+[[ "$(code -b "$JAR" "$B/static/sky.js")" == 200 ]] && ok "sky script served" || bad "sky script missing (/static/sky.js)"
+stars="$(curl -s -b "$JAR" "$B/sky.json" | jq '.notes | length' 2>/dev/null)"
+(( ${stars:-0} > 0 )) && ok "sky has a star for each of $stars notes" || bad "sky has no notes (/sky.json)"
 page="$(curl -s -b "$JAR" "$B/analyses/lab-smoke-test")"
 grep -q 'class="mermaid"' <<<"$page" && ok "website renders Mermaid blocks" || note "no Mermaid on smoke-test page (deleted?)"
 grep -q 'lab-tasks' <<<"$(curl -s -b "$JAR" "$B/tasks")" && ok "website tasks page lists tasks" || note "tasks page is empty (no tasks?)"

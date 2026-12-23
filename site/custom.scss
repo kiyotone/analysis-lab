@@ -9,69 +9,191 @@ $latin-ext: "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F";
 @each $weight in (400, 500, 600, 700) {
   @each $set, $range in ("latin-ext": $latin-ext, "latin": $latin) {
     @font-face {
-      font-family: "Fira Sans";
+      font-family: "Geist";
       font-weight: $weight;
       font-display: swap;
-      src: url("/static/fonts/fira-sans-#{$set}-#{$weight}-normal.woff2") format("woff2");
+      src: url("/static/fonts/geist-#{$set}-#{$weight}-normal.woff2") format("woff2");
       unicode-range: #{$range};
     }
   }
 }
 
-// ---------------------------------------------------------------- colours
+// ---------------------------------------------------------------- colours: one night palette
 :root {
-  --lab-card: #ffffff;
-  --lab-soft: #f3f5f9;
-  --lab-rule: #dce2ec;
-  --lab-bar: #14213d;
-  --lab-bar-field: #24345a;
-  --lab-bar-text: #c9d2e3;
-  --lab-signal: #e9a100;
-  --lab-ahead: #8d97aa;
-  --lab-late: #b42318;
-  --lab-late-bg: #fdecec;
-  --lab-shadow: 0 1px 2px #14213d14, 0 8px 24px -16px #14213d33;
+  color-scheme: dark;
+  --lab-card: #0c0f1a; // panels; see-through ones are mixed from it below
+  --lab-soft: #161a28;
+  --lab-rule: #262b3b;
+  --lab-lift: #ffffff14;
+  --lab-ahead: #71788e;
+  --lab-late: #ff9c8f;
+  --lab-late-bg: #2c161a;
 
-  --line-0: #1d4ed8;
-  --line-1: #0e7c86;
-  --line-2: #7b3fa0;
-  --line-3: #1f7a47;
-  --line-4: #c2257a;
-  --line-5: #9a6700;
-  --line-6: #4d6414;
-  --line-7: #b4471a;
-  --line-none: #6b7589;
+  // one colour per project, also for its galaxy (sky.js reads these)
+  --line-0: #ff7d6e;
+  --line-1: #5cc6ff;
+  --line-2: #ffc874;
+  --line-3: #5fe0b4;
+  --line-4: #b98cff;
+  --line-5: #ff8ccb;
+  --line-6: #c3e86f;
+  --line-7: #8c9eff;
+  --line-none: #9aa3ba;
 }
-:root[saved-theme="dark"] {
-  --lab-card: #18223a;
-  --lab-soft: #202c48;
-  --lab-rule: #2f3d5e;
-  --lab-bar: #1e2a47;
-  --lab-bar-field: #2d3b5f;
-  --lab-ahead: #7583a0;
-  --lab-late: #ff9a8f;
-  --lab-late-bg: #43222b;
-  --lab-shadow: none;
-
-  --line-0: #6f9bff;
-  --line-1: #3db8c4;
-  --line-2: #b583d8;
-  --line-3: #4cc283;
-  --line-4: #ee6fae;
-  --line-5: #f2b632;
-  --line-6: #a3c454;
-  --line-7: #f2855c;
-  --line-none: #93a0ba;
-}
-
 :root:root {
   // Quartz writes the code font with no fallback, so Windows would show code in a serif font
   --codeFont: ui-monospace, "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
 }
+@mixin glass($opacity: 90%) {
+  border: 1px solid var(--lab-rule);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--lab-card) $opacity, transparent);
+}
+
+// ---------------------------------------------------------------- the sky (sky.js puts it next to <body>)
+html {
+  background: var(--light);
+}
+html > body {
+  background: none;
+}
+#sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+  &:active {
+    cursor: grabbing;
+  }
+  [data-sky="sky"] & {
+    touch-action: none;
+  }
+  [data-sky="read"] & {
+    cursor: auto;
+  }
+}
+#sky-labels {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: var(--bodyFont);
+  > * {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 4px 6px;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.3;
+    white-space: nowrap;
+    color: #d9dce8;
+    text-shadow: 0 0 6px #000, 0 1px 3px #000;
+    transition: opacity 0.35s;
+  }
+  > a {
+    pointer-events: auto;
+    &:hover {
+      color: #fff;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  > .off {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .sky-proj,
+  .sky-stage {
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .sky-feat,
+  .sky-lit {
+    font-size: 14px;
+    font-weight: 500;
+    color: #fff;
+  }
+  .sky-tick {
+    color: var(--gray);
+  }
+  small {
+    margin-left: 6px;
+    font-size: 13px;
+    font-weight: 400;
+    color: #d3d6e2;
+  }
+  .sky-status {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    box-sizing: border-box;
+    margin-right: 6px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    vertical-align: -1px;
+    &.building {
+      background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+    }
+    &.done {
+      background: currentColor;
+    }
+  }
+  // how far an analysis is: one of four parts per stage
+  .sky-track {
+    display: block;
+    width: 34px;
+    height: 3px;
+    margin: 3px auto 0;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #fff calc((var(--stage) + 1) * 25%), #ffffff40 0);
+  }
+}
+#sky-ring {
+  position: fixed;
+  left: -15px;
+  top: -15px;
+  z-index: -1;
+  width: 30px;
+  height: 30px;
+  box-sizing: border-box;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+// empty places of the page let the pointer through to the sky
+.lab-sky-on {
+  body,
+  .page,
+  #quartz-root,
+  #quartz-body,
+  .lab-bar,
+  .lab-tools,
+  .lab-app,
+  main.center {
+    pointer-events: none;
+  }
+  .lab-bar > :not(.lab-tools),
+  .lab-tools > *,
+  .lab-side,
+  .lab-aside,
+  .lab-shapes,
+  main.center > *,
+  #quartz-body > :not(.lab-bar, .lab-app) {
+    pointer-events: auto;
+  }
+}
 
 // ---------------------------------------------------------------- app shell
 :root {
-  --bar: 60px;
+  --bar: 68px;
 }
 html {
   scroll-padding-top: calc(var(--bar) + 1rem);
@@ -96,9 +218,9 @@ html {
   a:focus-visible,
   button:focus-visible,
   summary:focus-visible {
-    outline: 3px solid var(--secondary);
+    outline: 2px solid #fff;
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 6px;
   }
 }
 .lab-sr {
@@ -113,7 +235,7 @@ html {
   position: absolute;
   left: 1rem;
   top: -4rem;
-  z-index: 10;
+  z-index: 30;
   padding: 0.75rem 1rem;
   background: var(--lab-card);
   &:focus {
@@ -128,85 +250,60 @@ html {
   color: var(--gray);
 }
 
-// ---------------------------------------------------------------- top bar and tabs
+// ---------------------------------------------------------------- top bar: name, two tabs, search, menu
 .page header.lab-bar {
   position: sticky;
   top: 0;
   z-index: 20;
   display: flex;
-  align-items: stretch;
-  gap: 2rem;
+  align-items: center;
+  gap: 1.25rem;
   height: var(--bar);
   margin: 0;
-  padding: 0 1.25rem;
-  background: var(--lab-bar);
-
-  a:focus-visible,
-  button:focus-visible,
-  summary:focus-visible {
-    outline-color: var(--lab-signal);
-    outline-offset: -4px;
-  }
+  padding: 0 14px 0 24px;
+  // what scrolls under the bar fades out
+  background: linear-gradient(var(--light) 62%, transparent);
 }
 .lab-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 1.1rem;
-  font-weight: 700;
+  font-size: 1.15rem;
+  font-weight: 600;
   white-space: nowrap;
   &,
   &:hover {
-    color: #fff;
-  }
-  > span {
-    width: 20px;
-    height: 20px;
-    box-sizing: border-box;
-    border: 5px solid var(--lab-signal);
-    border-radius: 50%;
-    background: #fff;
+    color: var(--dark);
   }
 }
-// folder tabs: the open one is the same surface as the page below it
-.lab-tabs {
+.lab-tabs,
+.lab-shapes {
   display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  a {
-    position: relative;
+  gap: 2px;
+  padding: 3px;
+  @include glass;
+  border-radius: 23px;
+  a,
+  button {
     display: flex;
+    flex: none;
     align-items: center;
-    height: 44px;
-    padding: 0 1.75rem;
-    border-radius: 12px 12px 0 0;
-    font-size: 1.05rem;
-    font-weight: 500;
-    color: var(--lab-bar-text);
+    min-height: 38px;
+    box-sizing: border-box;
+    padding: 0 1.1rem;
+    border: 0;
+    border-radius: 19px;
+    background: none;
+    font: 500 1rem var(--bodyFont);
+    color: var(--gray);
+    cursor: pointer;
     &:hover {
-      color: #fff;
-      background: var(--lab-bar-field);
+      color: var(--dark);
     }
   }
-  a[aria-current] {
-    background: var(--light);
-    color: var(--dark);
-    font-weight: 600;
-    &::before,
-    &::after {
-      content: "";
-      position: absolute;
-      bottom: 0;
-      width: 12px;
-      height: 12px;
-      background: radial-gradient(circle at 0 0, transparent 11.5px, var(--light) 12px);
-    }
-    &::before {
-      left: -12px;
-    }
-    &::after {
-      right: -12px;
-      transform: scaleX(-1);
+  [aria-current],
+  [aria-pressed="true"] {
+    &,
+    &:hover {
+      background: var(--dark);
+      color: #0a0b10;
     }
   }
 }
@@ -217,49 +314,119 @@ html {
   gap: 0.25rem;
   flex: 1;
   min-width: 0;
-  .search {
-    flex: 0 1 260px;
-    max-width: none;
-    margin-right: 0.5rem;
-  }
-  .search > .search-button {
-    width: 100%;
-    height: 38px;
-    padding: 0 1rem;
-    border: 0;
-    border-radius: 10px;
-    background: var(--lab-bar-field);
-    p {
-      color: var(--lab-bar-text);
-    }
-    svg,
-    svg * {
-      stroke: var(--lab-bar-text);
-    }
-  }
-  .darkmode {
-    width: 40px;
-    height: 40px;
-    svg {
-      left: 10px;
-      top: 10px;
-      fill: var(--lab-bar-text);
-    }
-  }
 }
-.search .highlight {
-  background: var(--textHighlight) !important;
-  color: inherit;
+.lab-search {
+  position: relative;
+  flex: 0 1 340px;
+  :root:not(.lab-js) & {
+    display: none;
+  }
+  input {
+    width: 100%;
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 2.75rem 0 1.1rem;
+    @include glass;
+    border-radius: 22px;
+    font: 400 1rem var(--bodyFont);
+    color: var(--dark);
+    outline: 0;
+    appearance: none;
+    &::placeholder {
+      color: var(--gray);
+      opacity: 1;
+    }
+    &:focus {
+      border-color: #ffffffa0;
+    }
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+  kbd {
+    position: absolute;
+    right: 12px;
+    top: 11px;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--lab-lift);
+    font: 500 0.85rem/22px var(--bodyFont);
+    text-align: center;
+    color: var(--gray);
+    pointer-events: none;
+  }
+  ul {
+    position: absolute;
+    right: 0;
+    top: 52px;
+    width: min(440px, calc(100vw - 24px));
+    max-height: min(70vh, 640px);
+    box-sizing: border-box;
+    margin: 0;
+    padding: 8px;
+    overflow-y: auto;
+    list-style: none;
+    @include glass(100%);
+  }
+  li.lab-empty {
+    padding: 0.75rem;
+  }
+  li a {
+    display: block;
+    position: relative;
+    padding: 0.6rem 0.75rem 0.6rem 1.9rem;
+    border-radius: 10px;
+    font-weight: 400;
+    line-height: 1.35;
+    color: var(--darkgray);
+    &::before {
+      content: "";
+      position: absolute;
+      left: 0.75rem;
+      top: 1rem;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--line);
+    }
+    &:hover {
+      background: var(--lab-lift);
+    }
+    strong {
+      display: block;
+      color: var(--dark);
+    }
+    small,
+    span {
+      display: block;
+      font-size: 0.875rem;
+      color: var(--gray);
+    }
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--darkgray);
+    }
+  }
+  [aria-selected="true"] a {
+    background: var(--lab-lift);
+  }
 }
 .lab-menu {
   position: relative;
   summary {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
     cursor: pointer;
     list-style: none;
+    &:hover {
+      background: var(--lab-lift);
+    }
     &::-webkit-details-marker {
       display: none;
     }
@@ -267,10 +434,10 @@ html {
     span::before,
     span::after {
       display: block;
-      width: 5px;
-      height: 5px;
+      width: 4px;
+      height: 4px;
       border-radius: 50%;
-      background: var(--lab-bar-text);
+      background: var(--darkgray);
     }
     span {
       position: relative;
@@ -279,37 +446,34 @@ html {
     span::after {
       content: "";
       position: absolute;
-      top: -8px;
+      top: -7px;
     }
     span::after {
-      top: 8px;
+      top: 7px;
     }
   }
   > div {
     position: absolute;
     right: 0;
-    top: 48px;
+    top: 52px;
     min-width: 180px;
-    padding: 0.5rem;
-    border: 1px solid var(--lab-rule);
-    border-radius: 12px;
-    background: var(--lab-card);
-    box-shadow: 0 12px 32px -8px #0a102066;
+    padding: 8px;
+    @include glass(97%);
   }
   a {
     display: block;
     padding: 0.6rem 0.75rem;
-    border-radius: 8px;
+    border-radius: 10px;
     font-weight: 400;
     color: var(--darkgray);
     &:hover {
-      background: var(--lab-soft);
+      background: var(--lab-lift);
       color: var(--dark);
     }
   }
 }
 
-// ---------------------------------------------------------------- views
+// ---------------------------------------------------------------- where the page sits in the sky
 .lab-app {
   flex: 1;
   display: flex;
@@ -317,21 +481,51 @@ html {
   > main.center {
     flex: 1;
     width: 100%;
-    max-width: 1080px;
+    max-width: 940px;
     margin: 0 auto;
-    padding: 2rem 2.5rem 4rem;
+    padding: 0.75rem 1.5rem 4rem;
     box-sizing: border-box;
   }
 }
-.lab-in-project > main.center {
-  max-width: 1000px;
-  margin: 0;
+.lab-shapes {
+  display: none;
+}
+.lab-sky .lab-head {
+  @extend .lab-sr;
+}
+@media (min-width: 1241px) {
+  .lab-sky-on {
+    // the page beside the sky
+    .lab-home > main.center {
+      flex: 0 0 640px;
+      margin: 0;
+    }
+    .lab-sky > main.center {
+      flex: 0 0 372px;
+      margin: 0;
+      padding: 0.25rem 0 1.5rem 12px;
+    }
+    .lab-focus > main.center {
+      flex: 0 0 clamp(470px, 37vw, 580px);
+      margin: 0 0 0 auto;
+      padding: 0.25rem 12px 3rem 0;
+    }
+    .lab-shapes {
+      display: flex;
+      position: fixed;
+      left: calc(50vw + 192px);
+      bottom: 22px;
+      transform: translateX(-50%);
+    }
+  }
 }
 .lab-head {
   h1 {
     margin: 0;
-    font-size: clamp(1.6rem, 1.2rem + 1.2vw, 2.1rem);
-    line-height: 1.15;
+    font-size: clamp(1.75rem, 1.4rem + 1.1vw, 2.4rem);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.015em;
     color: var(--dark);
     text-wrap: balance;
   }
@@ -341,7 +535,7 @@ html {
 }
 .lab-crumb {
   margin: 0 0 0.5rem;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   color: var(--gray);
   a {
     color: inherit;
@@ -349,10 +543,10 @@ html {
     text-underline-offset: 3px;
   }
 }
-.lab-home {
+.lab-home .lab-home {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 .lab-lead-text {
   max-width: 65ch;
@@ -361,85 +555,63 @@ html {
   line-height: 1.55;
 }
 
-// project tiles
+// the projects, as a list beside their galaxies
 .lab-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 4px;
   margin: 0;
-  padding: 0;
+  padding: 8px;
   list-style: none;
-  li {
-    display: flex;
-  }
+  @include glass;
 }
 .lab-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  flex: 1;
-  min-height: 150px;
+  gap: 0.2rem;
+  height: 100%;
   box-sizing: border-box;
-  padding: 1.5rem;
-  border-radius: 28px;
-  background: var(--line);
-  color: #fff;
+  padding: 0.75rem 0.875rem 0.8rem 2.1rem;
+  border-radius: 12px;
   font-weight: 400;
-  line-height: 1.45;
-  transition: transform 0.15s ease-out;
-  :root[saved-theme="dark"] & {
-    color: #0b1222;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0.875rem;
+    top: 1.15rem;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--line);
   }
   &,
-  strong,
-  span,
-  small,
-  b {
-    overflow-wrap: anywhere;
-  }
-  strong {
-    font-size: 1.4rem;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-  small {
-    margin-top: auto;
-    font-size: 0.95rem;
-    font-weight: 500;
-  }
-  .lab-late {
-    color: inherit;
-    font-weight: 700;
-  }
   &:hover {
-    color: #fff;
-    transform: translateY(-3px);
-    :root[saved-theme="dark"] & {
-      color: #0b1222;
-    }
-  }
-  &:active {
-    transform: scale(0.98);
-  }
-}
-.lab-tiles .lab-tile-quiet {
-  &,
-  &:hover,
-  :root[saved-theme="dark"] &,
-  :root[saved-theme="dark"] &:hover {
-    background: var(--lab-card);
     color: var(--darkgray);
   }
+  &:hover {
+    background: var(--lab-lift);
+  }
   strong {
+    font-size: 1.1rem;
+    font-weight: 600;
     color: var(--dark);
   }
-  .lab-late {
-    color: var(--lab-late);
+  > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lab-tile {
-    transition: none;
+  small {
+    font-size: 0.9rem;
+    color: var(--gray);
+  }
+  .lab-late {
+    display: block;
+    font-weight: 600;
   }
 }
 
@@ -448,38 +620,40 @@ html {
   position: sticky;
   top: var(--bar);
   flex: 0 0 256px;
-  height: calc(100vh - var(--bar));
+  max-height: calc(100vh - var(--bar) - 12px);
   box-sizing: border-box;
-  padding: 1.5rem 0.875rem 2rem;
+  margin: 0.25rem 0 12px 12px;
+  padding: 1.125rem 0.625rem;
   overflow-y: auto;
-  border-right: 1px solid var(--lab-rule);
-  background: var(--lab-card);
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff30 transparent;
+  @include glass;
 
   .lab-side-name {
     display: block;
-    margin-bottom: 1rem;
-    padding: 0 0.75rem 0 30px;
+    margin-bottom: 0.75rem;
+    padding: 0 0.75rem 0 32px;
     position: relative;
     font-size: 1.15rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.3;
     color: var(--dark);
     &::before {
       content: "";
       position: absolute;
       left: 0.75rem;
-      top: 0.35em;
+      top: 0.45em;
       width: 10px;
       height: 10px;
-      border-radius: 3px;
+      border-radius: 50%;
       background: var(--line);
     }
   }
   h2 {
-    margin: 1.5rem 0 0.375rem;
+    margin: 1.25rem 0 0.25rem;
     padding: 0 0.75rem;
     font-size: 0.9rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--gray);
   }
   ul {
@@ -490,7 +664,7 @@ html {
   li ul {
     margin: 0.125rem 0 0.375rem 1.25rem;
     padding-left: 0.375rem;
-    border-left: 2px solid var(--lab-rule);
+    border-left: 1px solid var(--lab-rule);
   }
   .lab-status {
     margin-right: 0.5rem;
@@ -506,15 +680,15 @@ html {
     line-height: 1.35;
     color: var(--darkgray);
     &:hover {
-      background: var(--lab-soft);
+      background: var(--lab-lift);
     }
     &[aria-current] {
-      background: color-mix(in srgb, var(--line) 16%, var(--lab-card));
+      background: color-mix(in srgb, var(--line) 20%, var(--lab-card));
       color: var(--dark);
-      font-weight: 600;
+      font-weight: 500;
     }
     small {
-      font-size: 0.85rem;
+      font-size: 0.875rem;
       color: var(--gray);
     }
   }
@@ -585,16 +759,14 @@ html {
 .page .center article > .markdown-preview-view {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 .lab-card {
   box-sizing: border-box;
   min-width: 0;
   margin: 0;
-  padding: 1.5rem 1.75rem;
-  border-radius: 16px;
-  background: var(--lab-card);
-  box-shadow: var(--lab-shadow);
+  padding: 1.25rem 1.5rem;
+  @include glass(94%);
   // a heading scrolled to from the contents list keeps some air above it
   h2,
   h3 {
@@ -602,7 +774,8 @@ html {
   }
   h2 {
     margin: 0 0 1rem;
-    font-size: 1.5rem;
+    font-size: 1.3rem;
+    font-weight: 600;
     color: var(--dark);
   }
   h3 {
@@ -654,6 +827,10 @@ details.lab-card summary {
 }
 
 // ---------------------------------------------------------------- lists
+.lab-list,
+.lab-features {
+  container-type: inline-size; // rows follow the width of their list, not of the window
+}
 .lab-list {
   margin: 0 -0.75rem;
   padding: 0;
@@ -664,7 +841,7 @@ details.lab-card summary {
 }
 .lab-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 210px 96px;
+  grid-template-columns: minmax(0, 1fr) 190px 92px;
   gap: 1.25rem;
   align-items: center;
   padding: 0.8rem 0.75rem;
@@ -672,7 +849,7 @@ details.lab-card summary {
   font-weight: 400;
   color: var(--darkgray);
   &:hover {
-    background: var(--lab-soft);
+    background: var(--lab-lift);
     color: var(--darkgray);
   }
   .lab-item-name {
@@ -842,7 +1019,7 @@ details.lab-card summary {
       color: var(--darkgray);
     }
     &:hover {
-      background: var(--lab-soft);
+      background: var(--lab-lift);
     }
     strong {
       display: block;
@@ -865,7 +1042,8 @@ details.lab-card summary {
   }
   a {
     padding: 0.4rem 0.9rem;
-    border-radius: 10px;
+    border: 1px solid var(--lab-rule);
+    border-radius: 18px;
     background: var(--lab-card);
     font-weight: 500;
     color: var(--darkgray);
@@ -901,6 +1079,25 @@ details.lab-card summary {
     max-width: 70ch;
     margin: 0.25rem 0 0;
     line-height: 1.55;
+  }
+}
+
+// narrow lists: the name gets the whole row
+@container (max-width: 520px) {
+  .lab-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.375rem 1rem;
+    .lab-item-name {
+      grid-column: 1 / -1;
+    }
+  }
+  .lab-features a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 1rem;
+    > span:nth-child(2) {
+      grid-row: 1;
+      grid-column: 1 / -1;
+    }
   }
 }
 
@@ -995,14 +1192,9 @@ details.lab-card summary {
 .mermaid,
 .mermaid-content {
   --pele-font: var(--bodyFont);
-  --pele-border: var(--dark);
-  --pele-surface: var(--lab-card);
-  --pele-accent: #9db8f5; // gantt bars, with dark text on them
-}
-:root[saved-theme="dark"] .mermaid,
-:root[saved-theme="dark"] .mermaid-content {
   --pele-border: var(--gray);
-  --pele-accent: #3b5592;
+  --pele-surface: var(--lab-card);
+  --pele-accent: #3b5592; // gantt bars
 }
 .mermaid-diagram {
   margin: 0.5rem 0 1rem;
@@ -1022,10 +1214,6 @@ details.lab-card summary {
   > .pele-zoom {
     display: none !important;
   }
-}
-// search previews never draw diagrams, so don't show their source there
-.search .mermaid-diagram {
-  display: none;
 }
 .mermaid-diagram > .expand-button {
   opacity: 1;
@@ -1107,10 +1295,31 @@ details.lab-card summary {
   }
 }
 
-// ---------------------------------------------------------------- smaller screens
+// ---------------------------------------------------------------- smaller screens: the sky is behind the page
 @media (max-width: 1320px) {
   .lab-app > .lab-aside {
     display: none;
+  }
+}
+@media (max-width: 1240px) {
+  // Projects: the sky on top, the list under it
+  .lab-sky-on .lab-sky {
+    > main.center {
+      margin-top: calc(58vh - var(--bar));
+      max-width: none;
+    }
+    .lab-shapes {
+      display: flex;
+      position: fixed;
+      left: 50%;
+      top: var(--bar);
+      z-index: 2;
+      max-width: calc(100vw - 24px);
+      box-sizing: border-box;
+      overflow-x: auto;
+      scrollbar-width: none;
+      transform: translateX(-50%);
+    }
   }
 }
 @media (max-width: 800px) {
@@ -1118,18 +1327,22 @@ details.lab-card summary {
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
   .page header.lab-bar {
-    padding: 0 0.5rem 0 1rem;
+    padding: 0 6px 0 16px;
   }
-  .lab-tools .search {
-    flex: 0 0 40px;
-    margin: 0;
-    .search-button {
-      justify-content: center;
-      padding: 0;
-      background: none;
-      p {
-        display: none;
-      }
+  #sky-labels :is(.sky-stage, .sky-proj) {
+    font-size: 14px;
+  }
+  .lab-brand {
+    display: none;
+  }
+  .lab-search {
+    flex: 1;
+    kbd {
+      display: none;
+    }
+    ul {
+      right: auto;
+      left: -4px;
     }
   }
   // the two tabs move to the bottom, in reach of a thumb
@@ -1138,35 +1351,22 @@ details.lab-card summary {
     inset: auto 0 0;
     z-index: 20;
     gap: 0;
-    padding-bottom: env(safe-area-inset-bottom);
-    background: var(--lab-bar);
-    a,
-    a[aria-current] {
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid var(--lab-rule);
+    border-radius: 0;
+    background: var(--lab-card);
+    a {
       flex: 1;
       justify-content: center;
-      height: 64px;
-      border-radius: 0;
-      background: none;
-      color: var(--lab-bar-text);
-      &::after {
-        display: none;
-      }
-    }
-    a[aria-current] {
-      color: #fff;
-      &::before {
-        inset: 0 25% auto;
-        width: auto;
-        height: 4px;
-        border-radius: 0 0 4px 4px;
-        background: var(--lab-signal);
-      }
+      min-height: 46px;
+      border-radius: 23px;
     }
   }
   .lab-app {
     flex-direction: column;
     > main.center {
-      padding: 1.25rem 1rem 2rem;
+      padding: 0.75rem 12px 2rem;
     }
   }
   // the project's name is right above
@@ -1174,58 +1374,43 @@ details.lab-card summary {
   .lab-in-project .lab-head:has(> .lab-title-again:only-child) {
     display: none;
   }
-  // in a project: name and views on top, the lists are on its overview
+  // in a project: name and views on top, then its galaxy; the lists are on its overview
   .lab-side {
     position: static;
     flex: none;
-    width: 100%;
-    height: auto;
-    padding: 0.875rem 1rem;
-    border-right: 0;
-    border-bottom: 1px solid var(--lab-rule);
+    align-self: stretch;
+    max-height: none;
+    margin: 0 12px;
+    padding: 0.75rem;
     h2,
     ul:not(.lab-side-main) {
       display: none;
     }
     .lab-side-name {
-      margin-bottom: 0.625rem;
-      padding-left: 18px;
-      &::before {
-        left: 0;
-      }
+      margin-bottom: 0.375rem;
     }
     .lab-side-main {
       display: flex;
       gap: 0.25rem;
-      margin: 0 -0.75rem;
     }
+  }
+  .lab-sky-on .lab-focus > main.center {
+    margin-top: 32vh;
   }
   .lab-stages {
     margin-left: 0;
   }
   .lab-card {
-    padding: 1.25rem 1rem;
-  }
-  .lab-item {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.375rem 1rem;
-    .lab-item-name {
-      grid-column: 1 / -1;
-    }
-  }
-  .lab-features a {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.25rem 1rem;
-    > span:nth-child(2) {
-      grid-row: 1;
-      grid-column: 1 / -1;
-    }
-  }
-  .lab-tile {
-    min-height: 120px;
+    padding: 1.125rem 1rem;
   }
   .lab-tasks li {
     grid-template-columns: 76px 14px minmax(0, 1fr);
     gap: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #sky-labels > *,
+  #sky-ring {
+    transition: none;
   }
 }
